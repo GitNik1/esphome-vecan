@@ -14,33 +14,53 @@ from esphome.const import (
     UNIT_CELSIUS,
     UNIT_PERCENT,
     UNIT_MINUTE,
-    ICON_FLASH,
-    ICON_THERMOMETER,
     ICON_BATTERY,
+    ICON_THERMOMETER,
+    ICON_FLASH,
 )
 
 DEPENDENCIES = ["canbus"]
 AUTO_LOAD = ["sensor", "binary_sensor", "text_sensor"]
 
 victron_vecan_ns = cg.esphome_ns.namespace("victron_vecan")
-VictronVecan = victron_vecan_ns.class_("VictronVecan", cg.Component)
+VictronVecan = victron_vecan_ns.class_("VictronVecan", cg.PollingComponent)
 
 CONF_CANBUS_ID = "canbus_id"
+CONF_VREG_POLL_INTERVAL = "vreg_poll_interval"
+
+# PGN sensors
 CONF_VOLTAGE = "voltage"
 CONF_CURRENT = "current"
 CONF_TEMPERATURE = "temperature"
 CONF_STATE_OF_CHARGE = "state_of_charge"
 CONF_TIME_TO_GO = "time_to_go"
+
+# VREG sensors
+CONF_SOC_VREG = "state_of_charge_vreg"
+CONF_TTG_VREG = "time_to_go_vreg"
+CONF_MIN_CELL_VOLTAGE = "min_cell_voltage"
+CONF_MAX_CELL_VOLTAGE = "max_cell_voltage"
+
+# PGN binary sensors
 CONF_CONTACTOR = "contactor"
 CONF_ALARM = "alarm"
 CONF_LOW_VOLTAGE_ALARM = "low_voltage_alarm"
 CONF_HIGH_VOLTAGE_ALARM = "high_voltage_alarm"
+
+# VREG binary sensors
+CONF_ALLOW_CHARGE = "allow_charge"
+CONF_ALLOW_DISCHARGE = "allow_discharge"
+
+# Text sensor
 CONF_PRODUCT_NAME = "product_name"
 
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(VictronVecan),
         cv.Required(CONF_CANBUS_ID): cv.use_id(canbus.Canbus),
+        cv.Optional(CONF_VREG_POLL_INTERVAL, default="10s"): cv.update_interval,
+
+        # PGN 127508 — Battery Status
         cv.Optional(CONF_VOLTAGE): sensor.sensor_schema(
             unit_of_measurement=UNIT_VOLT,
             accuracy_decimals=2,
@@ -60,6 +80,8 @@ CONFIG_SCHEMA = cv.Schema(
             state_class=STATE_CLASS_MEASUREMENT,
             icon=ICON_THERMOMETER,
         ),
+
+        # PGN 127506 — DC Detailed Status
         cv.Optional(CONF_STATE_OF_CHARGE): sensor.sensor_schema(
             unit_of_measurement=UNIT_PERCENT,
             accuracy_decimals=1,
@@ -73,6 +95,39 @@ CONFIG_SCHEMA = cv.Schema(
             state_class=STATE_CLASS_MEASUREMENT,
             icon="mdi:timer-outline",
         ),
+
+        # VREG 0x0FFF / 0x0FFE — higher precision than PGN
+        cv.Optional(CONF_SOC_VREG): sensor.sensor_schema(
+            unit_of_measurement=UNIT_PERCENT,
+            accuracy_decimals=2,
+            device_class=DEVICE_CLASS_BATTERY,
+            state_class=STATE_CLASS_MEASUREMENT,
+            icon=ICON_BATTERY,
+        ),
+        cv.Optional(CONF_TTG_VREG): sensor.sensor_schema(
+            unit_of_measurement=UNIT_MINUTE,
+            accuracy_decimals=0,
+            state_class=STATE_CLASS_MEASUREMENT,
+            icon="mdi:timer-outline",
+        ),
+
+        # VREG 0x0305 / 0x0306 — cell voltages (Lynx BMS specific)
+        cv.Optional(CONF_MIN_CELL_VOLTAGE): sensor.sensor_schema(
+            unit_of_measurement=UNIT_VOLT,
+            accuracy_decimals=2,
+            device_class=DEVICE_CLASS_VOLTAGE,
+            state_class=STATE_CLASS_MEASUREMENT,
+            icon="mdi:battery-minus-variant",
+        ),
+        cv.Optional(CONF_MAX_CELL_VOLTAGE): sensor.sensor_schema(
+            unit_of_measurement=UNIT_VOLT,
+            accuracy_decimals=2,
+            device_class=DEVICE_CLASS_VOLTAGE,
+            state_class=STATE_CLASS_MEASUREMENT,
+            icon="mdi:battery-plus-variant",
+        ),
+
+        # PGN 127501 — Switch Bank
         cv.Optional(CONF_CONTACTOR): binary_sensor.binary_sensor_schema(
             icon="mdi:electric-switch",
         ),
@@ -87,6 +142,16 @@ CONFIG_SCHEMA = cv.Schema(
             device_class=DEVICE_CLASS_PROBLEM,
             icon="mdi:battery-alert",
         ),
+
+        # VREG 0x2027 / 0x2028
+        cv.Optional(CONF_ALLOW_CHARGE): binary_sensor.binary_sensor_schema(
+            icon="mdi:battery-charging",
+        ),
+        cv.Optional(CONF_ALLOW_DISCHARGE): binary_sensor.binary_sensor_schema(
+            icon="mdi:battery-arrow-down",
+        ),
+
+        # PGN 126996
         cv.Optional(CONF_PRODUCT_NAME): text_sensor.text_sensor_schema(
             icon="mdi:information-outline",
         ),
@@ -101,33 +166,38 @@ async def to_code(config):
     can = await cg.get_variable(config[CONF_CANBUS_ID])
     cg.add(var.set_canbus(can))
 
-    if CONF_VOLTAGE in config:
-        sens = await sensor.new_sensor(config[CONF_VOLTAGE])
-        cg.add(var.set_voltage_sensor(sens))
-    if CONF_CURRENT in config:
-        sens = await sensor.new_sensor(config[CONF_CURRENT])
-        cg.add(var.set_current_sensor(sens))
-    if CONF_TEMPERATURE in config:
-        sens = await sensor.new_sensor(config[CONF_TEMPERATURE])
-        cg.add(var.set_temperature_sensor(sens))
-    if CONF_STATE_OF_CHARGE in config:
-        sens = await sensor.new_sensor(config[CONF_STATE_OF_CHARGE])
-        cg.add(var.set_soc_sensor(sens))
-    if CONF_TIME_TO_GO in config:
-        sens = await sensor.new_sensor(config[CONF_TIME_TO_GO])
-        cg.add(var.set_time_to_go_sensor(sens))
-    if CONF_CONTACTOR in config:
-        sens = await binary_sensor.new_binary_sensor(config[CONF_CONTACTOR])
-        cg.add(var.set_contactor_sensor(sens))
-    if CONF_ALARM in config:
-        sens = await binary_sensor.new_binary_sensor(config[CONF_ALARM])
-        cg.add(var.set_alarm_sensor(sens))
-    if CONF_LOW_VOLTAGE_ALARM in config:
-        sens = await binary_sensor.new_binary_sensor(config[CONF_LOW_VOLTAGE_ALARM])
-        cg.add(var.set_low_voltage_sensor(sens))
-    if CONF_HIGH_VOLTAGE_ALARM in config:
-        sens = await binary_sensor.new_binary_sensor(config[CONF_HIGH_VOLTAGE_ALARM])
-        cg.add(var.set_high_voltage_sensor(sens))
+    if CONF_VREG_POLL_INTERVAL in config:
+        cg.add(var.set_vreg_poll_interval(config[CONF_VREG_POLL_INTERVAL]))
+
+    sensor_map = [
+        (CONF_VOLTAGE,          "set_voltage_sensor"),
+        (CONF_CURRENT,          "set_current_sensor"),
+        (CONF_TEMPERATURE,      "set_temperature_sensor"),
+        (CONF_STATE_OF_CHARGE,  "set_soc_sensor"),
+        (CONF_TIME_TO_GO,       "set_time_to_go_sensor"),
+        (CONF_SOC_VREG,         "set_soc_vreg_sensor"),
+        (CONF_TTG_VREG,         "set_time_to_go_vreg_sensor"),
+        (CONF_MIN_CELL_VOLTAGE, "set_min_cell_voltage_sensor"),
+        (CONF_MAX_CELL_VOLTAGE, "set_max_cell_voltage_sensor"),
+    ]
+    for conf_key, setter in sensor_map:
+        if conf_key in config:
+            sens = await sensor.new_sensor(config[conf_key])
+            cg.add(getattr(var, setter)(sens))
+
+    binary_map = [
+        (CONF_CONTACTOR,          "set_contactor_sensor"),
+        (CONF_ALARM,              "set_alarm_sensor"),
+        (CONF_LOW_VOLTAGE_ALARM,  "set_low_voltage_sensor"),
+        (CONF_HIGH_VOLTAGE_ALARM, "set_high_voltage_sensor"),
+        (CONF_ALLOW_CHARGE,       "set_allow_charge_sensor"),
+        (CONF_ALLOW_DISCHARGE,    "set_allow_discharge_sensor"),
+    ]
+    for conf_key, setter in binary_map:
+        if conf_key in config:
+            sens = await binary_sensor.new_binary_sensor(config[conf_key])
+            cg.add(getattr(var, setter)(sens))
+
     if CONF_PRODUCT_NAME in config:
         sens = await text_sensor.new_text_sensor(config[CONF_PRODUCT_NAME])
         cg.add(var.set_product_name_sensor(sens))

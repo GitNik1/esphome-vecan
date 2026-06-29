@@ -157,12 +157,30 @@ Die Komponente reassembliert diese automatisch.
 
 ---
 
+## VREG — Proprietäre Victron-Register
+
+Zusätzlich zu den NMEA2000-PGNs unterstützt die Komponente aktive **VREG-Abfragen** (Victron Registers) über PGN 0xEF00.  
+Das ermöglicht u.a. Zellspannungen, Lade-/Entladefreigabe und höher aufgelösten SoC.
+
+→ **[Vollständige VREG-Dokumentation](docs/VREG.md)**
+
+### Zusätzliche VREG-Sensoren
+
+| Sensor | YAML-Key | Register | Beschreibung |
+|---|---|---|---|
+| SoC (höhere Auflösung) | `state_of_charge_vreg` | `0x0FFF` | 0,01 % Auflösung |
+| Time to Go | `time_to_go_vreg` | `0x0FFE` | Minuten |
+| Min. Zellspannung | `min_cell_voltage` | `0x0305` | V (unbestätigt) |
+| Max. Zellspannung | `max_cell_voltage` | `0x0306` | V (unbestätigt) |
+| Laden erlaubt | `allow_charge` | `0x2027` | Binary |
+| Entladen erlaubt | `allow_discharge` | `0x2028` | Binary |
+
 ## Weiterentwicklung / TODO
 
-- [ ] VREG-Abfragen (proprietäre Victron-Register, PGN 0xEF00)
-- [ ] Schreib-Zugriff (z.B. Schütz öffnen/schließen)
+- [ ] Schreib-Zugriff (z.B. Schütz öffnen/schließen per VREG)
 - [ ] Unterstützung weiterer Geräte (Lynx Shunt VE.Can, SmartSolar MPPT CAN)
 - [ ] Automatische Geräte-Erkennung per PGN 60928 (Address Claim)
+- [ ] Verifizierung der Lynx-spezifischen VREG-Register-IDs am realen Gerät
 
 ---
 

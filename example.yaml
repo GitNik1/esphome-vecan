@@ -30,12 +30,15 @@ canbus:
     id: vecan_bus
     tx_pin: GPIO5
     rx_pin: GPIO4
-    # VE.CAN runs at 250 kbps
+    # VE.CAN läuft immer mit 250 kbps
     bit_rate: 250kbps
 
 victron_vecan:
   canbus_id: vecan_bus
+  # VREG-Abfragen alle 10 Sekunden (round-robin über alle Register)
+  vreg_poll_interval: 10s
 
+  # --- PGN 127508: Battery Status (Broadcast, sofort verfügbar) ---
   voltage:
     name: "Battery Voltage"
     id: battery_voltage
@@ -46,16 +49,31 @@ victron_vecan:
 
   temperature:
     name: "Battery Temperature"
-    id: battery_temperature
 
+  # --- PGN 127506: DC Detailed Status (Broadcast) ---
   state_of_charge:
-    name: "Battery State of Charge"
-    id: battery_soc
+    name: "Battery SoC (PGN)"
 
   time_to_go:
-    name: "Battery Time to Go"
-    id: battery_ttg
+    name: "Battery Time to Go (PGN)"
 
+  # --- VREG 0x0FFF / 0x0FFE: Höhere Auflösung via Request/Response ---
+  state_of_charge_vreg:
+    name: "Battery SoC (VREG)"
+    id: battery_soc
+
+  time_to_go_vreg:
+    name: "Battery Time to Go (VREG)"
+
+  # --- VREG 0x0305 / 0x0306: Zellspannungen (Lynx BMS spezifisch) ---
+  # Hinweis: Register-IDs sind community-reverse-engineered, ggf. anpassen
+  min_cell_voltage:
+    name: "Battery Min Cell Voltage"
+
+  max_cell_voltage:
+    name: "Battery Max Cell Voltage"
+
+  # --- PGN 127501: Switch Bank Status ---
   contactor:
     name: "BMS Contactor"
 
@@ -68,10 +86,18 @@ victron_vecan:
   high_voltage_alarm:
     name: "Battery High Voltage Alarm"
 
+  # --- VREG 0x2027 / 0x2028: Lade-/Entladefreigabe ---
+  allow_charge:
+    name: "BMS Allow Charge"
+
+  allow_discharge:
+    name: "BMS Allow Discharge"
+
+  # --- PGN 126996: Gerätename ---
   product_name:
     name: "BMS Product Name"
 
-# Optional: calculated power sensor
+# Berechneter Leistungssensor
 sensor:
   - platform: template
     name: "Battery Power"
