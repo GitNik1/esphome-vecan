@@ -1,0 +1,87 @@
+substitutions:
+  device_name: lynx-bms
+
+esphome:
+  name: ${device_name}
+  platform: ESP32
+  board: esp32dev
+
+external_components:
+  - source: github://GitNik1/esphome-vecan
+    components: [victron_vecan]
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+ota:
+  password: !secret ota_password
+
+logger:
+  level: INFO
+
+# ESP32 internal TWAI/CAN controller
+# Hardware: SN65HVD230 transceiver
+#   TX -> GPIO5
+#   RX -> GPIO4
+canbus:
+  - platform: esp32_can
+    id: vecan_bus
+    tx_pin: GPIO5
+    rx_pin: GPIO4
+    # VE.CAN runs at 250 kbps
+    bit_rate: 250kbps
+
+victron_vecan:
+  canbus_id: vecan_bus
+
+  voltage:
+    name: "Battery Voltage"
+    id: battery_voltage
+
+  current:
+    name: "Battery Current"
+    id: battery_current
+
+  temperature:
+    name: "Battery Temperature"
+    id: battery_temperature
+
+  state_of_charge:
+    name: "Battery State of Charge"
+    id: battery_soc
+
+  time_to_go:
+    name: "Battery Time to Go"
+    id: battery_ttg
+
+  contactor:
+    name: "BMS Contactor"
+
+  alarm:
+    name: "BMS Alarm"
+
+  low_voltage_alarm:
+    name: "Battery Low Voltage Alarm"
+
+  high_voltage_alarm:
+    name: "Battery High Voltage Alarm"
+
+  product_name:
+    name: "BMS Product Name"
+
+# Optional: calculated power sensor
+sensor:
+  - platform: template
+    name: "Battery Power"
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: 5s
+    lambda: |-
+      if (id(battery_voltage).has_state() && id(battery_current).has_state()) {
+        return id(battery_voltage).state * id(battery_current).state;
+      }
+      return NAN;
