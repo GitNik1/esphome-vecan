@@ -6,6 +6,11 @@ namespace victron_vecan {
 
 static const char *const TAG = "victron_vecan";
 
+void VictronVecanFrameAction::play(const std::vector<uint8_t> &data, const uint32_t &can_id, const bool &rtr) {
+  auto d = data;  // mutable copy for on_frame
+  parent_->on_frame(can_id, rtr, d);
+}
+
 static uint16_t le16(const std::vector<uint8_t> &d, size_t offset) {
   return (uint16_t) d[offset] | ((uint16_t) d[offset + 1] << 8);
 }
@@ -26,7 +31,6 @@ static uint32_t le32(const std::vector<uint8_t> &d, size_t offset) {
 // ---------------------------------------------------------------------------
 
 void VictronVecan::setup() {
-  // Register IDs to poll via VREG each update() cycle
   vreg_poll_list_ = {
     VREG_SOC,
     VREG_TIME_TO_GO,
@@ -37,12 +41,12 @@ void VictronVecan::setup() {
     VREG_DEVICE_STATE,
   };
 
-  canbus_->add_trigger(new canbus::CanbusTrigger(
-      [this](uint32_t can_id, bool rtr, std::vector<uint8_t> data) {
-        this->on_frame(can_id, rtr, data);
-      },
-      0x00000000, 0x00000000, true  // receive all extended frames
-  ));
+  // CanbusTrigger(parent, can_id, can_id_mask, use_extended_id)
+  // mask=0 / id=0 → alle Frames empfangen; extended=true für 29-Bit VE.CAN IDs
+  auto *trigger = new canbus::CanbusTrigger(canbus_, 0, 0, true);
+  auto *automation = new Automation<std::vector<uint8_t>, uint32_t, bool>(trigger);
+  automation->add_actions({new VictronVecanFrameAction(this)});
+  canbus_->add_trigger(trigger);
 
   ESP_LOGCONFIG(TAG, "VictronVecan setup complete, polling %d VREGs every %u ms",
                 vreg_poll_list_.size(), get_update_interval());

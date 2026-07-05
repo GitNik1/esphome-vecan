@@ -57,7 +57,7 @@ CONF_PRODUCT_NAME = "product_name"
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(VictronVecan),
-        cv.Required(CONF_CANBUS_ID): cv.use_id(canbus.Canbus),
+        cv.Required(CONF_CANBUS_ID): cv.use_id(canbus.CanbusComponent),
         cv.Optional(CONF_VREG_POLL_INTERVAL, default="10s"): cv.update_interval,
 
         # PGN 127508 — Battery Status

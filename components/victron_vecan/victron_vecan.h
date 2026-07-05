@@ -1,6 +1,7 @@
 #pragma once
 
 #include "esphome/core/component.h"
+#include "esphome/core/automation.h"
 #include "esphome/components/canbus/canbus.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
@@ -53,6 +54,18 @@ inline uint32_t pgn_from_can_id(uint32_t can_id) {
 }
 
 inline uint8_t src_from_can_id(uint32_t can_id) { return can_id & 0xFF; }
+
+class VictronVecan;
+
+// Bridges CanbusTrigger → VictronVecan::on_frame without YAML automation
+class VictronVecanFrameAction : public Action<std::vector<uint8_t>, uint32_t, bool> {
+ public:
+  explicit VictronVecanFrameAction(VictronVecan *parent) : parent_(parent) {}
+  void play(const std::vector<uint8_t> &data, const uint32_t &can_id, const bool &rtr) override;
+
+ protected:
+  VictronVecan *parent_;
+};
 
 class VictronVecan : public PollingComponent {
  public:
