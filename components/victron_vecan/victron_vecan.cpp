@@ -191,46 +191,46 @@ void VictronVecan::parse_vreg_response(uint8_t src, std::vector<uint8_t> &d) {
 // PGN parsers
 // ---------------------------------------------------------------------------
 
-// PGN 127508 — Battery Status
-// Byte 0:   Instance
-// Byte 1:   SID
-// Byte 2-3: Voltage  (0.01 V/bit)
-// Byte 4-5: Current  (0.1 A/bit, signed)
-// Byte 6-7: Temperature (0.01 K/bit)
+// PGN 127508 — Battery Status (canboat field order)
+// Byte 0:   Battery Instance
+// Byte 1-2: Voltage  (0.01 V/bit)
+// Byte 3-4: Current  (0.1 A/bit, signed)
+// Byte 5-6: Temperature (0.01 K/bit)
+// Byte 7:   SID
 void VictronVecan::parse_battery_status(std::vector<uint8_t> &d) {
-  if (d.size() < 8) return;
+  if (d.size() < 7) return;
 
   if (voltage_) {
-    uint16_t raw = le16(d, 2);
+    uint16_t raw = le16(d, 1);
     if (raw != 0xFFFF) voltage_->publish_state(raw * 0.01f);
   }
   if (current_) {
-    int16_t raw = le16s(d, 4);
+    int16_t raw = le16s(d, 3);
     if (raw != (int16_t) 0x7FFF) current_->publish_state(raw * 0.1f);
   }
   if (temperature_) {
-    uint16_t raw = le16(d, 6);
+    uint16_t raw = le16(d, 5);
     if (raw != 0xFFFF) temperature_->publish_state(raw * 0.01f - 273.15f);
   }
 }
 
-// PGN 127506 — DC Detailed Status (fast-packet)
+// PGN 127506 — DC Detailed Status (fast-packet, canboat field order)
 // Byte 0:   SID
-// Byte 1:   Connection number
-// Byte 2:   DC type
-// Byte 3:   SoC (0.4 %/bit)
-// Byte 4-5: Time remaining (0.004 min/bit)
-// Byte 6-7: Ripple voltage
+// Byte 1:   DC Type (bits 0-3) | Instance (bits 4-7)
+// Byte 2-3: State of Charge (0.004 %/bit)
+// Byte 4-5: State of Health (0.004 %/bit, skip)
+// Byte 6-7: Time Remaining (1 min/bit)
+// Byte 8-9: Ripple Voltage (0.001 V/bit, skip)
 void VictronVecan::parse_dc_detailed_status(std::vector<uint8_t> &d) {
-  if (d.size() < 6) return;
+  if (d.size() < 8) return;
 
   if (soc_) {
-    uint8_t raw = d[3];
-    if (raw != 0xFF) soc_->publish_state(raw * 0.4f);
+    uint16_t raw = le16(d, 2);
+    if (raw != 0xFFFF) soc_->publish_state(raw * 0.004f);
   }
   if (time_to_go_) {
-    uint16_t raw = le16(d, 4);
-    if (raw != 0xFFFF) time_to_go_->publish_state(raw * 0.004f);
+    uint16_t raw = le16(d, 6);
+    if (raw != 0xFFFF) time_to_go_->publish_state((float) raw);
   }
 }
 
