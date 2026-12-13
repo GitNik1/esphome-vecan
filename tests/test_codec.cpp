@@ -45,7 +45,7 @@ static void test_can_ids() {
 
   // PDU1 (PF < 240): PS is the destination
   id = make_can_id(7, 61184, 0x29, 0x40);  // VREG to the BMS
-  CHECK(id == 0x1CEF2940);                 // same as the hand-made frames in the camper-c1 config
+  CHECK(id == 0x1CEF2940);                 // VREG from 0x40 to a BMS at 0x29
   CHECK(pgn_from_can_id(id) == 61184);
   CHECK(dest_from_can_id(id) == 0x29);
 
