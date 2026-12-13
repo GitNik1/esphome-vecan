@@ -9,6 +9,19 @@ on:
   workflow_dispatch:
 
 jobs:
+  host-tests:
+    # Decoding/encoding (vecan_codec.h) without ESPHome, on the build host
+    name: Host tests (codec)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I components/victron_vecan \
+            tests/test_codec.cpp -o test_codec
+          ./test_codec
+
   compile:
     name: ${{ matrix.config }}
     runs-on: ubuntu-latest

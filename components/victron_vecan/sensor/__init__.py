@@ -18,6 +18,7 @@ CONF_VICTRON_VECAN_ID = "victron_vecan_id"
 CONF_DATA_TYPE = "data_type"
 CONF_REGISTER = "register"
 CONF_MULTIPLIER = "multiplier"
+CONF_VALUE_OFFSET = "value_offset"
 
 VregDataType = victron_vecan_ns.enum("VregDataType")
 DATA_TYPES = {
@@ -33,7 +34,7 @@ VictronVecanVregSensor = victron_vecan_ns.class_(
 )
 
 # Presets from VE.Can-registers-public.pdf:
-# type: (register, data_type, multiplier, {sensor defaults})
+# type: (register, data_type, multiplier, {sensor defaults}[, value_offset])
 _AH = {CONF_UNIT_OF_MEASUREMENT: "Ah", CONF_ACCURACY_DECIMALS: 1, CONF_STATE_CLASS: "measurement"}
 _V = {CONF_UNIT_OF_MEASUREMENT: "V", CONF_ACCURACY_DECIMALS: 2, CONF_DEVICE_CLASS: "voltage",
       CONF_STATE_CLASS: "measurement"}
@@ -41,8 +42,18 @@ _COUNT = {CONF_ACCURACY_DECIMALS: 0, CONF_STATE_CLASS: "total_increasing", CONF_
 _KWH = {CONF_UNIT_OF_MEASUREMENT: "kWh", CONF_ACCURACY_DECIMALS: 2, CONF_DEVICE_CLASS: "energy",
         CONF_STATE_CLASS: "total_increasing"}
 _CODE = {CONF_ACCURACY_DECIMALS: 0, CONF_ICON: "mdi:information-outline"}
+_MIN = {CONF_UNIT_OF_MEASUREMENT: "min", CONF_ACCURACY_DECIMALS: 0, CONF_STATE_CLASS: "measurement",
+        CONF_ICON: "mdi:timer-outline"}
 
 PRESETS = {
+    # Battery monitor values
+    "state_of_charge": (0x0FFF, "un16", 0.01,
+                        {CONF_UNIT_OF_MEASUREMENT: "%", CONF_ACCURACY_DECIMALS: 2,
+                         CONF_DEVICE_CLASS: "battery", CONF_STATE_CLASS: "measurement"}),
+    "time_to_go": (0x0FFE, "un16", 1.0, _MIN),
+    # Live min/max cell voltage, both in one register (not answered by the Lynx Smart BMS in tests)
+    "min_cell_voltage": (0x0385, "un16", 0.01, _V, 0),
+    "max_cell_voltage": (0x0385, "un16", 0.01, _V, 2),
     # History values (new), 0x0300..0x0311
     "deepest_discharge": (0x0300, "sn32", 0.1, _AH),
     "last_discharge": (0x0301, "sn32", 0.1, _AH),
@@ -80,19 +91,17 @@ def _apply_preset(config):
     has_reg = CONF_REGISTER in config
     if has_type == has_reg:
         raise cv.Invalid("Set exactly one of 'type' (preset) or 'register' (custom VREG)")
+    config = {**config}
     if has_type:
         preset = str(config[CONF_TYPE]).lower()
         if preset not in PRESETS:
             raise cv.Invalid(f"Unknown type '{preset}', valid: {', '.join(PRESETS)}")
-        reg, dtype, mult, defaults = PRESETS[preset]
+        reg, dtype, mult, defaults, *rest = PRESETS[preset]
         config = {**defaults, **config}
         config.setdefault(CONF_REGISTER, reg)
         config.setdefault(CONF_DATA_TYPE, dtype)
         config.setdefault(CONF_MULTIPLIER, mult)
-    else:
-        config = {**config}
-        config.setdefault(CONF_DATA_TYPE, "un16")
-        config.setdefault(CONF_MULTIPLIER, 1.0)
+        config.setdefault(CONF_VALUE_OFFSET, rest[0] if rest else 0)
     return config
 
 
@@ -104,8 +113,10 @@ CONFIG_SCHEMA = cv.All(
             cv.GenerateID(CONF_VICTRON_VECAN_ID): cv.use_id(VictronVecan),
             cv.Optional(CONF_TYPE): cv.one_of(*PRESETS, lower=True),
             cv.Optional(CONF_REGISTER): cv.hex_uint16_t,
-            cv.Optional(CONF_DATA_TYPE): cv.one_of(*DATA_TYPES, lower=True),
-            cv.Optional(CONF_MULTIPLIER): cv.float_,
+            cv.Optional(CONF_DATA_TYPE, default="un16"): cv.one_of(*DATA_TYPES, lower=True),
+            cv.Optional(CONF_MULTIPLIER, default=1.0): cv.float_,
+            # byte offset of the value inside the register data (multi-field registers)
+            cv.Optional(CONF_VALUE_OFFSET, default=0): cv.int_range(min=0, max=214),
         }
     )
     .extend(cv.COMPONENT_SCHEMA),
@@ -120,3 +131,4 @@ async def to_code(config):
     cg.add(var.set_register(config[CONF_REGISTER]))
     cg.add(var.set_data_type(DATA_TYPES[config[CONF_DATA_TYPE]]))
     cg.add(var.set_multiplier(config[CONF_MULTIPLIER]))
+    cg.add(var.set_value_offset(config[CONF_VALUE_OFFSET]))

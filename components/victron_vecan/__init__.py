@@ -1,3 +1,5 @@
+import logging
+
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import canbus
@@ -34,6 +36,10 @@ VictronVecan = victron_vecan_ns.class_("VictronVecan", cg.PollingComponent)
 CONF_CANBUS_ID = "canbus_id"
 CONF_VREG_POLL_INTERVAL = "vreg_poll_interval"
 CONF_BMS_TIMEOUT = "bms_timeout"
+CONF_ADDRESS = "address"
+CONF_BMS_ADDRESS = "bms_address"
+
+_LOGGER = logging.getLogger(__name__)
 
 # PGN sensors
 CONF_VOLTAGE = "voltage"
@@ -65,6 +71,16 @@ CONF_ALLOW_DISCHARGE = "allow_discharge"
 # Text sensor
 CONF_PRODUCT_NAME = "product_name"
 
+# Hub keys that the sensor platform covers too (kept working, but deprecated)
+DEPRECATED_KEYS = {
+    CONF_SOC_VREG: "state_of_charge",
+    CONF_TTG_VREG: "time_to_go",
+    CONF_MIN_CELL_VOLTAGE: "min_cell_voltage",
+    CONF_MAX_CELL_VOLTAGE: "max_cell_voltage",
+    CONF_CUMULATIVE_AH_DRAWN: "cumulative_ah_drawn",
+    CONF_HISTORY_MIN_VOLTAGE: "min_voltage",
+}
+
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(VictronVecan),
@@ -72,6 +88,10 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_VREG_POLL_INTERVAL, default="10s"): cv.update_interval,
         # Without BMS frames for this long, all values are set to unknown (0s = never)
         cv.Optional(CONF_BMS_TIMEOUT, default="30s"): cv.positive_time_period_milliseconds,
+        # Own CAN address (claimed via ISO address claim, moves on conflicts)
+        cv.Optional(CONF_ADDRESS, default=0x40): cv.int_range(min=0, max=253),
+        # Fix the BMS address instead of auto-discovery (several batteries on one bus)
+        cv.Optional(CONF_BMS_ADDRESS): cv.int_range(min=0, max=253),
 
         # PGN 127508 — Battery Status
         cv.Optional(CONF_VOLTAGE): sensor_.sensor_schema(
@@ -198,6 +218,18 @@ async def to_code(config):
         cg.add(var.set_vreg_poll_interval(config[CONF_VREG_POLL_INTERVAL]))
 
     cg.add(var.set_bms_timeout(config[CONF_BMS_TIMEOUT]))
+    cg.add(var.set_address(config[CONF_ADDRESS]))
+    if CONF_BMS_ADDRESS in config:
+        cg.add(var.set_bms_address(config[CONF_BMS_ADDRESS]))
+
+    for key, preset in DEPRECATED_KEYS.items():
+        if key in config:
+            _LOGGER.warning(
+                "victron_vecan: '%s' in the hub is deprecated, use "
+                "'sensor: - platform: victron_vecan, type: %s' instead",
+                key,
+                preset,
+            )
 
     sensor_map = [
         (CONF_VOLTAGE,          "set_voltage_sensor"),

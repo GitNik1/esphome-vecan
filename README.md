@@ -113,6 +113,24 @@ Vollständiges Beispiel: [`example.yaml`](example.yaml)
 | `canbus_id` | — | ID der `canbus`-Komponente (Pflicht) |
 | `vreg_poll_interval` | `10s` | Pro Intervall wird jedes konfigurierte VREG einmal abgefragt (50 ms Abstand) |
 | `bms_timeout` | `30s` | Ohne Frames vom BMS so lange → alle Werte „unbekannt“ (`0s` = aus) |
+| `address` | `0x40` | Eigene CAN-Adresse; wird per ISO Address Claim (PGN 60928) beansprucht und bei Konflikt automatisch gewechselt |
+| `bms_address` | auto | BMS-Adresse fest vorgeben statt automatisch zu erkennen (mehrere Batterien/Shunts am Bus) |
+
+**Veraltet:** `state_of_charge_vreg`, `time_to_go_vreg`, `min_cell_voltage`, `max_cell_voltage`,
+`cumulative_ah_drawn` und `history_min_voltage` im Hub funktionieren weiter, erzeugen beim Build aber
+eine Warnung. Neu bitte über die Sensor-Plattform (`type: state_of_charge`, `time_to_go`,
+`min_cell_voltage`, `max_cell_voltage`, `cumulative_ah_drawn`, `min_voltage`).
+
+### Netzwerk-Verhalten
+
+- **Address Claim:** Vor dem ersten eigenen Frame beansprucht die Komponente ihre Adresse
+  (NAME: Hersteller-Code 2046 „unassigned“, Industry Group 4 Marine, Device Class 120 / Function 130
+  „Display“ wie Victrons GX-Hauptschnittstelle; Identity aus der MAC). Gewinnt ein anderes Gerät den
+  Konflikt, wechselt sie auf die nächste freie Adresse. Auf ISO-Requests nach PGN 60928 antwortet sie.
+- **Nur BMS-Frames:** Batterie-PGNs und VREGs anderer Knoten (zweite Batterie, Shunt, MPPT) werden ignoriert.
+  Mit mehreren Batterien `bms_address` setzen und pro Batterie einen eigenen `victron_vecan`-Block
+  mit eigener `address` anlegen.
+- **Fast-Packet-VREGs** (PGN 0x1EF00) werden zusammengesetzt, z. B. `0x010B` Model Name (string32).
 
 ### BMS-Relais als Schalter
 
@@ -145,6 +163,7 @@ sensor:
     register: 0xEC47             # beliebiges VREG
     data_type: un16              # un8 | un16 | sn16 | un32 | sn32
     multiplier: 1.0
+    value_offset: 0              # Byte-Position im Register (mehrteilige Register)
     name: "Charge off reason"
 
 text_sensor:
@@ -154,6 +173,9 @@ text_sensor:
 
 | `type` | Register | Wert |
 |---|---|---|
+| `state_of_charge` | `0x0FFF` | SoC, 0,01 % |
+| `time_to_go` | `0x0FFE` | Restlaufzeit, min |
+| `min_cell_voltage` / `max_cell_voltage` | `0x0385` (Offset 0 / 2) | Zellspannung, V — vom Lynx Smart BMS im Test nicht beantwortet |
 | `deepest_discharge` | `0x0300` | tiefste Entladung, Ah |
 | `last_discharge` | `0x0301` | letzte Entladung, Ah |
 | `average_discharge` | `0x0302` | mittlere Entladung, Ah |
@@ -174,6 +196,32 @@ Quelle der Register und Einheiten: *VE.Can-registers-public.pdf*. Welche davon d
 tatsächlich beantwortet, ist nicht dokumentiert. Nicht unterstützte Register lehnt das BMS ab;
 sie werden dann nicht mehr abgefragt (Warnung im Log), der Sensor bleibt leer.
 Werte mit dem „nicht verfügbar“-Marker des Typs (z. B. `0xFFFF` bei un16) werden nicht veröffentlicht.
+
+### Einstellungen schreiben (number)
+
+```yaml
+number:
+  - platform: victron_vecan
+    type: capacity               # Vorlage
+    name: "Batteriekapazität"
+  - platform: victron_vecan      # frei
+    register: 0x0350
+    data_type: sn16
+    multiplier: 0.01
+    min_value: 0
+    max_value: 70
+    step: 0.01
+    name: "Low voltage relay set"
+```
+
+- Angezeigt wird immer der Wert, den das BMS zurückmeldet (nach dem Schreiben und in jedem Poll-Zyklus).
+  Lehnt das BMS ab, springt die Anzeige zurück und das Log nennt den Fehlercode.
+- Vorlagen (alle aus „Battery settings“ der VE.Can-Doku): `state_of_charge`, `capacity`, `charged_voltage`,
+  `charged_current`, `charged_detection_time`, `charge_efficiency`, `peukert_coefficient`,
+  `current_threshold`, `average_time_to_go`, `low_soc`, `low_soc_clear`.
+- `min_value`/`max_value` der Vorlagen sind UI-Grenzen (aus der Doku, wo sie welche nennt, sonst großzügig)
+  und lassen sich überschreiben. Ob der Lynx Smart BMS diese Register beschreiben lässt, ist nicht getestet.
+- `entity_category` ist `config`.
 
 ---
 
@@ -220,8 +268,22 @@ Feldreihenfolge laut [canboat](https://canboat.github.io/canboat/canboat.html).
 | 4–5  | Unterspannungsalarm |
 | 6–7  | Überspannungsalarm |
 
-#### PGN 126996 — Product Information (Fast-Packet)
-Enthält Gerätename, Softwareversion als ASCII-Strings.
+#### PGN 126996 — Product Information (Fast-Packet, 134 Byte)
+| Byte | Inhalt |
+|------|--------|
+| 0–1   | NMEA 2000 Version |
+| 2–3   | Product Code |
+| 4–35  | Model ID (ASCII, wird als `product_name` veröffentlicht) |
+| 36–67 | Software-Version (ASCII, nur im Log) |
+| 100–131 | Seriennummer (ASCII, nur im Log) |
+
+Viele Geräte senden diese PGN nur auf Anfrage. Ist `product_name` konfiguriert, fragt die
+Komponente auf zwei Wegen, bis einer antwortet:
+- **ISO-Request (PGN 59904)** nach PGN 126996 — sobald das BMS erkannt ist, danach alle 30 s.
+  Eine Ablehnung (ISO-Acknowledgement, PGN 59392) wird geloggt.
+- **VREG `0x010B` Model Name** (string32, Fast Packet) im normalen Poll-Zyklus.
+
+Nach dem ersten Treffer wird nicht mehr gefragt; nach einem BMS-Ausfall neu.
 
 ### Fast-Packet Protokoll
 
@@ -258,14 +320,23 @@ Register ab (NACK `0x8000`), wird es aus der Abfrage genommen und im Log gewarnt
 
 ## Weiterentwicklung / TODO
 
-- [ ] Schreib-Zugriff (z.B. Schütz öffnen/schließen per VREG)
-- [ ] Unterstützung weiterer Geräte (Lynx Shunt VE.Can, SmartSolar MPPT CAN)
-- [ ] Automatische Geräte-Erkennung per PGN 60928 (Address Claim)
-- [ ] Verifizierung von 0x0385 (Zellspannung) und 0x2100 Bit 25/26 (Lade-/Entladefreigabe) am realen Gerät
 - [x] BMS-Relais als Switch (0x034E/0x034F)
 - [x] Generische VREG-Sensoren mit Vorlagen, Gerätezustand als Text
-- [ ] Bit-Belegung von BMS-Zustand/Fehler (0x2101/0x2102/0x2107) klären
-- [x] CI (GitHub Actions): Voll- und Minimal-Build, wöchentlich gegen neue ESPHome-Releases, Frühwarnung gegen ESPHome-dev
+- [x] Einstellungen schreiben (`number`-Plattform)
+- [x] Fast-Packet-VREGs (PGN 0x1EF00), Product Name per ISO-Request und VREG 0x010B
+- [x] ISO Address Claim (PGN 60928), feste BMS-Adresse für mehrere Batterien
+- [x] CI: Host-Tests (Codec), Voll- und Minimal-Build, wöchentlich, Frühwarnung gegen ESPHome-dev
+- [ ] Bedeutung von BMS-Zustand/-Fehler/-Warnungen (0x2101/0x2102/0x2107) — nicht öffentlich dokumentiert
+- [ ] Weitere Geräte (Lynx Shunt VE.Can, SmartSolar MPPT CAN) — braucht Hardware zum Testen
+
+## Tests
+
+```bash
+g++ -std=c++17 -Wall -Wextra -Werror -I components/victron_vecan tests/test_codec.cpp -o test_codec && ./test_codec
+```
+
+Prüft die gesamte Dekodierung ohne ESPHome: CAN-IDs, VREG-Typen und -Frames, ISO-Request/NAME,
+PGN 127508/127506/127501, NMEA-Strings und das Zusammensetzen von Fast Packets (inkl. verlorener Frames).
 
 ---
 

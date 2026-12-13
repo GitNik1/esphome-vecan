@@ -31,6 +31,8 @@ victron_vecan:
   canbus_id: vecan_bus
   vreg_poll_interval: 10s
   bms_timeout: 30s
+  address: 0x41
+  bms_address: 0x29
 
   # PGN 127508
   voltage:
@@ -88,8 +90,35 @@ text_sensor:
     victron_vecan_id: bms
     name: "BMS State"
 
+number:
+  # every preset once
+  - {platform: victron_vecan, type: state_of_charge, name: "n_state_of_charge"}
+  - {platform: victron_vecan, type: capacity, name: "n_capacity"}
+  - {platform: victron_vecan, type: charged_voltage, name: "n_charged_voltage"}
+  - {platform: victron_vecan, type: charged_current, name: "n_charged_current"}
+  - {platform: victron_vecan, type: charged_detection_time, name: "n_charged_detection_time"}
+  - {platform: victron_vecan, type: charge_efficiency, name: "n_charge_efficiency"}
+  - {platform: victron_vecan, type: peukert_coefficient, name: "n_peukert_coefficient"}
+  - {platform: victron_vecan, type: current_threshold, name: "n_current_threshold"}
+  - {platform: victron_vecan, type: average_time_to_go, name: "n_average_time_to_go"}
+  - {platform: victron_vecan, type: low_soc, name: "n_low_soc"}
+  - {platform: victron_vecan, type: low_soc_clear, name: "n_low_soc_clear"}
+  # custom, signed
+  - platform: victron_vecan
+    name: "n_custom_sn16"
+    register: 0x0350
+    data_type: sn16
+    multiplier: 0.01
+    min_value: 0
+    max_value: 70
+    step: 0.01
+
 sensor:
   # every preset once
+  - {platform: victron_vecan, type: state_of_charge, name: "state_of_charge_p"}
+  - {platform: victron_vecan, type: time_to_go, name: "time_to_go_p"}
+  - {platform: victron_vecan, type: min_cell_voltage, name: "min_cell_voltage_p"}
+  - {platform: victron_vecan, type: max_cell_voltage, name: "max_cell_voltage_p"}
   - {platform: victron_vecan, type: deepest_discharge, name: "deepest_discharge"}
   - {platform: victron_vecan, type: last_discharge, name: "last_discharge"}
   - {platform: victron_vecan, type: average_discharge, name: "average_discharge"}
@@ -115,3 +144,4 @@ sensor:
   - {platform: victron_vecan, register: 0x0371, data_type: un8, name: "custom_un8"}
   - {platform: victron_vecan, register: 0x2100, data_type: un32, name: "custom_un32"}
   - {platform: victron_vecan, register: 0x0300, data_type: sn32, multiplier: 0.1, name: "custom_sn32"}
+  - {platform: victron_vecan, register: 0x0381, data_type: un16, value_offset: 2, multiplier: 0.01, name: "custom_offset"}

@@ -34,6 +34,13 @@ selbst VREGs: `0x0001` = Victron Request, `0x0002` = Ack/NACK.
 | 3    | `vreg >> 8`   | Register-ID High |
 | 4–7  | Datenwert     | Little-Endian, Länge/Typ je nach Register (un16 nutzt nur Byte 4–5) |
 
+### Lange Werte (Fast Packet)
+
+Register mit mehr als 4 Datenbytes (z. B. `0x010B` Model Name, string32) kommen als
+NMEA2000-Fast-Packet über **PGN 0x1EF00 (126720)** bzw. 0x1EFFF als Broadcast — gleiches
+Format `0x66 0x99 regL regH data…`, nur länger (max. 219 Byte). Die Komponente setzt sie
+zusammen und reicht sie wie normale VREG-Antworten weiter.
+
 ### NACK (Register nicht unterstützt)
 
 `0x66 0x99 0x02 0x00 regL regH 0x00 0x80` — regId `0x0002`, Byte 4–5 = angefragtes
@@ -86,8 +93,9 @@ Empfangs-Filter für alle VREG-Responses:
 
 `0x0385` steht nur in der Registerliste (`reg-info.pdf`) ohne Byte-Belegung; die
 Komponente nimmt dieselbe Belegung wie bei `0x0384` an (Byte 4–5 = Min, Byte 6–7 = Max).
-Ob der Lynx Smart BMS `0x0385` beantwortet, ist noch nicht am Gerät bestätigt —
-falls nicht, kommt ein NACK und das Register wird nicht mehr abgefragt.
+Am Lynx Smart BMS kam im Test auf `0x0385` keine Antwort (während `0x0305`/`0x0306`/`0x2100`
+sofort antworteten) — er liefert die Zellspannungen offenbar nicht über VE.Can. Lehnt ein Gerät
+das Register per NACK ab, wird es nicht mehr abgefragt.
 
 > **Korrektur:** Frühere Versionen dieser Komponente lasen `0x0305`/`0x0306` als
 > Min/Max-Zellspannung. Das sind laut offizieller Doku die Historienwerte oben
