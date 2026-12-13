@@ -3,8 +3,11 @@ substitutions:
 
 esphome:
   name: ${device_name}
-  platform: ESP32
+
+esp32:
   board: esp32dev
+  framework:
+    type: esp-idf
 
 external_components:
   - source: github://GitNik1/esphome-vecan
@@ -16,7 +19,8 @@ wifi:
 
 api:
 ota:
-  password: !secret ota_password
+  - platform: esphome
+    password: !secret ota_password
 
 logger:
   level: INFO
@@ -30,12 +34,20 @@ canbus:
     id: vecan_bus
     tx_pin: GPIO5
     rx_pin: GPIO4
-    # VE.CAN runs at 250 kbps
+    # VE.CAN läuft immer mit 250 kbps
     bit_rate: 250kbps
+    # Pflichtfeld von esp32_can; die Komponente sendet VREG-Requests mit eigener CAN-ID
+    can_id: 0x1
+    use_extended_id: true
 
 victron_vecan:
   canbus_id: vecan_bus
+  # Alle 10 Sekunden werden alle konfigurierten VREGs einmal abgefragt
+  vreg_poll_interval: 10s
+  # Ohne Frames vom BMS für 30 s werden alle Werte auf "unbekannt" gesetzt (0s = aus)
+  bms_timeout: 30s
 
+  # --- PGN 127508: Battery Status (Broadcast, sofort verfügbar) ---
   voltage:
     name: "Battery Voltage"
     id: battery_voltage
@@ -46,16 +58,38 @@ victron_vecan:
 
   temperature:
     name: "Battery Temperature"
-    id: battery_temperature
 
+  # --- PGN 127506: DC Detailed Status (Broadcast) ---
   state_of_charge:
-    name: "Battery State of Charge"
-    id: battery_soc
+    name: "Battery SoC (PGN)"
 
   time_to_go:
-    name: "Battery Time to Go"
-    id: battery_ttg
+    name: "Battery Time to Go (PGN)"
 
+  # --- VREG 0x0FFF / 0x0FFE: Höhere Auflösung via Request/Response ---
+  state_of_charge_vreg:
+    name: "Battery SoC (VREG)"
+    id: battery_soc
+
+  time_to_go_vreg:
+    name: "Battery Time to Go (VREG)"
+
+  # --- VREG 0x0385: aktuelle Min/Max-Zellspannung ---
+  # Am Lynx Smart BMS noch unbestätigt; bei NACK wird das Register nicht mehr abgefragt.
+  min_cell_voltage:
+    name: "Battery Min Cell Voltage"
+
+  max_cell_voltage:
+    name: "Battery Max Cell Voltage"
+
+  # --- VREG 0x0305 / 0x0306: Historie ---
+  cumulative_ah_drawn:
+    name: "Battery Cumulative Ah Drawn"
+
+  history_min_voltage:
+    name: "Battery Lowest Voltage (History)"
+
+  # --- PGN 127501: Switch Bank Status ---
   contactor:
     name: "BMS Contactor"
 
@@ -68,11 +102,45 @@ victron_vecan:
   high_voltage_alarm:
     name: "Battery High Voltage Alarm"
 
+  # --- VREG 0x2100 (BMS flags) Bit 25/26: Lade-/Entladefreigabe ---
+  allow_charge:
+    name: "BMS Allow Charge"
+
+  allow_discharge:
+    name: "BMS Allow Discharge"
+
+  # --- PGN 126996: Gerätename ---
   product_name:
     name: "BMS Product Name"
 
-# Optional: calculated power sensor
+# Programmierbares BMS-Relais (VREG 0x034E/0x034F)
+switch:
+  - platform: victron_vecan
+    name: "BMS Relay"
+    # Vor dem Schließen Relais-Modus auf "Remote" (2) setzen (Standard: true)
+    force_remote_mode: true
+
+text_sensor:
+  # Gerätezustand (VREG 0x0201) als Klartext
+  - platform: victron_vecan
+    name: "BMS State"
+
 sensor:
+  # Weitere VREGs per Vorlage oder frei per register/data_type/multiplier
+  - platform: victron_vecan
+    type: charge_cycles
+    name: "Battery Charge Cycles"
+  - platform: victron_vecan
+    type: deepest_discharge
+    name: "Battery Deepest Discharge"
+  - platform: victron_vecan
+    type: charged_energy
+    name: "Battery Charged Energy"
+  - platform: victron_vecan
+    type: discharged_energy
+    name: "Battery Discharged Energy"
+
+  # Berechneter Leistungssensor
   - platform: template
     name: "Battery Power"
     unit_of_measurement: W

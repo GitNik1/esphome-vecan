@@ -1,0 +1,78 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  schedule:
+    # weekly against the latest ESPHome release
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    # Decoding/encoding (vecan_codec.h) without ESPHome, on the build host
+    name: Host tests (codec)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I components/victron_vecan \
+            tests/test_codec.cpp -o test_codec
+          ./test_codec
+
+  compile:
+    name: ${{ matrix.config }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - test/test-esp32.yaml          # hub + all platforms (ESP32-S3)
+          - test/test-esp32-minimal.yaml  # hub only (ESP32)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache PlatformIO/ESP-IDF
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-esp32-idf
+
+      - name: Install ESPHome
+        run: pip install esphome
+
+      - name: Validate config
+        run: esphome config ${{ matrix.config }}
+
+      - name: Compile
+        run: esphome compile ${{ matrix.config }}
+
+  esphome-dev:
+    # Early warning against ESPHome's dev branch; never turns the build red.
+    name: ESPHome dev (all platforms)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache PlatformIO/ESP-IDF
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-esp32-idf-dev
+
+      - name: Install ESPHome (dev)
+        run: pip install https://github.com/esphome/esphome/archive/dev.zip
+
+      - name: Compile
+        run: esphome compile test/test-esp32.yaml
