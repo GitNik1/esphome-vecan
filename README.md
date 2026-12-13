@@ -1,5 +1,7 @@
 # esphome-vecan
 
+![Build](https://github.com/GitNik1/esphome-vecan/actions/workflows/build.yml/badge.svg)
+
 ESPHome External Component for Victron Energy devices via **VE.CAN** (NMEA 2000 / J1939).
 
 Tested with: **Lynx Smart BMS 500**
@@ -104,6 +106,75 @@ victron_vecan:
 
 Vollständiges Beispiel: [`example.yaml`](example.yaml)
 
+### Optionen
+
+| Option | Standard | Beschreibung |
+|---|---|---|
+| `canbus_id` | — | ID der `canbus`-Komponente (Pflicht) |
+| `vreg_poll_interval` | `10s` | Pro Intervall wird jedes konfigurierte VREG einmal abgefragt (50 ms Abstand) |
+| `bms_timeout` | `30s` | Ohne Frames vom BMS so lange → alle Werte „unbekannt“ (`0s` = aus) |
+
+### BMS-Relais als Schalter
+
+```yaml
+switch:
+  - platform: victron_vecan
+    name: "BMS Relay"
+    force_remote_mode: true   # Standard
+```
+
+- Schaltet das programmierbare Relais über VREG `0x034E` (0 = offen, 1 = geschlossen).
+- `0x034E` wirkt nur im Relais-Modus „Remote“ (`0x034F` = 2). Mit `force_remote_mode: true`
+  setzt die Komponente den Modus vor dem Schließen auf 2, falls das BMS etwas anderes meldet.
+  Achtung: Damit übernimmt der Schalter das Relais, die bisherige Funktion (z. B. Alarm) ist dann aus.
+- Der Zustand kommt **vom BMS** (Rückmeldung per Broadcast und Abfrage im Poll-Zyklus), nicht aus
+  dem Wunschwert. Lehnt das BMS ab oder ist es offline, springt der Schalter zurück.
+- `restore_mode` ist standardmäßig `DISABLED`: Beim Booten wird das Relais nie geschaltet.
+- Schreibbefehle gehen gezielt an die BMS-Adresse; vor der ersten BMS-Nachricht ist Schalten nicht möglich.
+
+### Weitere VREGs als Sensoren
+
+Jedes VREG lässt sich als Sensor abfragen — per Vorlage (`type:`) oder frei (`register:`):
+
+```yaml
+sensor:
+  - platform: victron_vecan
+    type: charge_cycles          # Vorlage: Register, Typ, Faktor, Einheit vorbelegt
+    name: "Ladezyklen"
+  - platform: victron_vecan
+    register: 0xEC47             # beliebiges VREG
+    data_type: un16              # un8 | un16 | sn16 | un32 | sn32
+    multiplier: 1.0
+    name: "Charge off reason"
+
+text_sensor:
+  - platform: victron_vecan      # Gerätezustand (0x0201) als Klartext
+    name: "BMS Zustand"
+```
+
+| `type` | Register | Wert |
+|---|---|---|
+| `deepest_discharge` | `0x0300` | tiefste Entladung, Ah |
+| `last_discharge` | `0x0301` | letzte Entladung, Ah |
+| `average_discharge` | `0x0302` | mittlere Entladung, Ah |
+| `charge_cycles` | `0x0303` | Ladezyklen |
+| `full_discharges` | `0x0304` | Vollentladungen |
+| `cumulative_ah_drawn` | `0x0305` | entnommene Ah gesamt |
+| `min_voltage` / `max_voltage` | `0x0306` / `0x0307` | niedrigste/höchste Batteriespannung, V |
+| `seconds_since_full_charge` | `0x0308` | Sekunden seit Vollladung |
+| `synchronizations` | `0x0309` | automatische Synchronisationen |
+| `low_voltage_alarms` / `high_voltage_alarms` | `0x030A` / `0x030B` | Anzahl Alarme |
+| `discharged_energy` / `charged_energy` | `0x0310` / `0x0311` | Energie, kWh |
+| `capacity` | `0x1000` | Batteriekapazität, Ah |
+| `charged_voltage` | `0x1001` | Ladeschlussspannung, V |
+| `device_state` | `0x0201` | Gerätezustand (Code) |
+| `bms_error` / `bms_state` | `0x2101` / `0x2102` | Rohcode (Bedeutung nicht öffentlich) |
+
+Quelle der Register und Einheiten: *VE.Can-registers-public.pdf*. Welche davon der Lynx Smart BMS
+tatsächlich beantwortet, ist nicht dokumentiert. Nicht unterstützte Register lehnt das BMS ab;
+sie werden dann nicht mehr abgefragt (Warnung im Log), der Sensor bleibt leer.
+Werte mit dem „nicht verfügbar“-Marker des Typs (z. B. `0xFFFF` bei un16) werden nicht veröffentlicht.
+
 ---
 
 ## Protokoll-Details
@@ -122,19 +193,24 @@ Die CAN-ID kodiert:
 | Byte | Inhalt | Skalierung |
 |------|--------|------------|
 | 0    | Instance | — |
-| 1    | SID | — |
-| 2–3  | Spannung | × 0.01 V |
-| 4–5  | Strom (signed) | × 0.1 A |
-| 6–7  | Temperatur | × 0.01 K − 273.15 |
+| 1–2  | Spannung | × 0.01 V |
+| 3–4  | Strom (signed) | × 0.1 A |
+| 5–6  | Temperatur | × 0.01 K − 273.15 |
+| 7    | SID | — |
 
-#### PGN 127506 — DC Detailed Status (Fast-Packet)
+#### PGN 127506 — DC Detailed Status (Fast-Packet, 11 Byte)
 | Byte | Inhalt | Skalierung |
 |------|--------|------------|
 | 0    | SID | — |
-| 1    | Connection Number | — |
+| 1    | Instance | — |
 | 2    | DC Type | — |
-| 3    | State of Charge | × 0.4 % |
-| 4–5  | Time Remaining | × 0.004 min |
+| 3    | State of Charge | 1 % |
+| 4    | State of Health | 1 % |
+| 5–6  | Time Remaining | 1 min (60 s/Bit) |
+| 7–8  | Ripple Voltage | × 0.001 V |
+| 9–10 | Remaining Capacity | Ah |
+
+Feldreihenfolge laut [canboat](https://canboat.github.io/canboat/canboat.html).
 
 #### PGN 127501 — Switch Bank Status
 | Bits | Inhalt |
@@ -170,17 +246,26 @@ Das ermöglicht u.a. Zellspannungen, Lade-/Entladefreigabe und höher aufgelöst
 |---|---|---|---|
 | SoC (höhere Auflösung) | `state_of_charge_vreg` | `0x0FFF` | 0,01 % Auflösung |
 | Time to Go | `time_to_go_vreg` | `0x0FFE` | Minuten |
-| Min. Zellspannung | `min_cell_voltage` | `0x0305` | V (unbestätigt) |
-| Max. Zellspannung | `max_cell_voltage` | `0x0306` | V (unbestätigt) |
-| Laden erlaubt | `allow_charge` | `0x2027` | Binary |
-| Entladen erlaubt | `allow_discharge` | `0x2028` | Binary |
+| Min. Zellspannung | `min_cell_voltage` | `0x0385` | V, aktuell (am Lynx Smart BMS noch unbestätigt) |
+| Max. Zellspannung | `max_cell_voltage` | `0x0385` | V, aktuell (am Lynx Smart BMS noch unbestätigt) |
+| Entnommene Ah gesamt | `cumulative_ah_drawn` | `0x0305` | Ah, Historie |
+| Min. Batteriespannung | `history_min_voltage` | `0x0306` | V, Historie |
+| Laden erlaubt | `allow_charge` | `0x2100` Bit 25 | Binary (Bitlage unbestätigt) |
+| Entladen erlaubt | `allow_discharge` | `0x2100` Bit 26 | Binary (Bitlage unbestätigt) |
+
+Abgefragt werden nur Register, deren Sensor konfiguriert ist. Lehnt das BMS ein
+Register ab (NACK `0x8000`), wird es aus der Abfrage genommen und im Log gewarnt.
 
 ## Weiterentwicklung / TODO
 
 - [ ] Schreib-Zugriff (z.B. Schütz öffnen/schließen per VREG)
 - [ ] Unterstützung weiterer Geräte (Lynx Shunt VE.Can, SmartSolar MPPT CAN)
 - [ ] Automatische Geräte-Erkennung per PGN 60928 (Address Claim)
-- [ ] Verifizierung der Lynx-spezifischen VREG-Register-IDs am realen Gerät
+- [ ] Verifizierung von 0x0385 (Zellspannung) und 0x2100 Bit 25/26 (Lade-/Entladefreigabe) am realen Gerät
+- [x] BMS-Relais als Switch (0x034E/0x034F)
+- [x] Generische VREG-Sensoren mit Vorlagen, Gerätezustand als Text
+- [ ] Bit-Belegung von BMS-Zustand/Fehler (0x2101/0x2102/0x2107) klären
+- [x] CI (GitHub Actions): Voll- und Minimal-Build, wöchentlich gegen neue ESPHome-Releases, Frühwarnung gegen ESPHome-dev
 
 ---
 

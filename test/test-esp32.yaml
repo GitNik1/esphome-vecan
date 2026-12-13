@@ -1,0 +1,117 @@
+# Compile test: hub with ALL options + ALL platforms, so every code path is built.
+# New config keys must be added here too.
+esphome:
+  name: vecan-test
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+  level: VERY_VERBOSE
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [victron_vecan]
+
+canbus:
+  - platform: esp32_can
+    id: vecan_bus
+    tx_pin: GPIO5
+    rx_pin: GPIO4
+    can_id: 0x1
+    use_extended_id: true
+    bit_rate: 250kbps
+
+victron_vecan:
+  id: bms
+  canbus_id: vecan_bus
+  vreg_poll_interval: 10s
+  bms_timeout: 30s
+
+  # PGN 127508
+  voltage:
+    name: "Voltage"
+    id: battery_voltage
+  current:
+    name: "Current"
+    id: battery_current
+  temperature:
+    name: "Temperature"
+  # PGN 127506
+  state_of_charge:
+    name: "SoC (PGN)"
+  time_to_go:
+    name: "Time to Go (PGN)"
+  # VREG
+  state_of_charge_vreg:
+    name: "SoC (VREG)"
+  time_to_go_vreg:
+    name: "Time to Go (VREG)"
+  min_cell_voltage:
+    name: "Min Cell Voltage"
+  max_cell_voltage:
+    name: "Max Cell Voltage"
+  cumulative_ah_drawn:
+    name: "Cumulative Ah Drawn"
+  history_min_voltage:
+    name: "History Min Voltage"
+  # PGN 127501
+  contactor:
+    name: "Contactor"
+  alarm:
+    name: "Alarm"
+  low_voltage_alarm:
+    name: "Low Voltage Alarm"
+  high_voltage_alarm:
+    name: "High Voltage Alarm"
+  # VREG 0x2100
+  allow_charge:
+    name: "Allow Charge"
+  allow_discharge:
+    name: "Allow Discharge"
+  # PGN 126996
+  product_name:
+    name: "Product Name"
+
+switch:
+  - platform: victron_vecan
+    victron_vecan_id: bms
+    name: "BMS Relay"
+    force_remote_mode: true
+
+text_sensor:
+  - platform: victron_vecan
+    victron_vecan_id: bms
+    name: "BMS State"
+
+sensor:
+  # every preset once
+  - {platform: victron_vecan, type: deepest_discharge, name: "deepest_discharge"}
+  - {platform: victron_vecan, type: last_discharge, name: "last_discharge"}
+  - {platform: victron_vecan, type: average_discharge, name: "average_discharge"}
+  - {platform: victron_vecan, type: charge_cycles, name: "charge_cycles"}
+  - {platform: victron_vecan, type: full_discharges, name: "full_discharges"}
+  - {platform: victron_vecan, type: cumulative_ah_drawn, name: "cumulative_ah_drawn_p"}
+  - {platform: victron_vecan, type: min_voltage, name: "min_voltage"}
+  - {platform: victron_vecan, type: max_voltage, name: "max_voltage"}
+  - {platform: victron_vecan, type: seconds_since_full_charge, name: "seconds_since_full_charge"}
+  - {platform: victron_vecan, type: synchronizations, name: "synchronizations"}
+  - {platform: victron_vecan, type: low_voltage_alarms, name: "low_voltage_alarms"}
+  - {platform: victron_vecan, type: high_voltage_alarms, name: "high_voltage_alarms"}
+  - {platform: victron_vecan, type: discharged_energy, name: "discharged_energy"}
+  - {platform: victron_vecan, type: charged_energy, name: "charged_energy"}
+  - {platform: victron_vecan, type: capacity, name: "capacity"}
+  - {platform: victron_vecan, type: charged_voltage, name: "charged_voltage"}
+  - {platform: victron_vecan, type: device_state, name: "device_state"}
+  - {platform: victron_vecan, type: bms_error, name: "bms_error"}
+  - {platform: victron_vecan, type: bms_state, name: "bms_state"}
+  # every custom data type once
+  - {platform: victron_vecan, register: 0xEC47, data_type: un16, name: "custom_un16"}
+  - {platform: victron_vecan, register: 0x0383, data_type: sn16, multiplier: 0.1, name: "custom_sn16"}
+  - {platform: victron_vecan, register: 0x0371, data_type: un8, name: "custom_un8"}
+  - {platform: victron_vecan, register: 0x2100, data_type: un32, name: "custom_un32"}
+  - {platform: victron_vecan, register: 0x0300, data_type: sn32, multiplier: 0.1, name: "custom_sn32"}

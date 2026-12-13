@@ -1,0 +1,30 @@
+# Compile test: hub ONLY, no sensors and no platforms.
+# Catches platform code (switch/, sensor/, text_sensor/) leaking into a build
+# that does not use it (ESPHome compiles every .cpp in the component folder).
+esphome:
+  name: vecan-test-minimal
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [victron_vecan]
+
+canbus:
+  - platform: esp32_can
+    id: vecan_bus
+    tx_pin: GPIO5
+    rx_pin: GPIO4
+    can_id: 0x1
+    use_extended_id: true
+    bit_rate: 250kbps
+
+victron_vecan:
+  canbus_id: vecan_bus

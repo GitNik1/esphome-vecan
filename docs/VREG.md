@@ -8,28 +8,37 @@ VREG (Victron Registers) sind proprietäre Victron-Register für Parameter, die 
 
 Alle Mehrbyte-Werte sind **Little-Endian**.
 
+Laut *VE.Can-registers-public.pdf* haben alle VREG-Frames dasselbe Format:
+`0x66 0x99 regId.L regId.H data data data data`. Anfragen und Ablehnungen sind
+selbst VREGs: `0x0001` = Victron Request, `0x0002` = Ack/NACK.
+
 ### Request (8 Byte)
 
 | Byte | Wert | Bedeutung |
 |------|------|-----------|
 | 0    | `0x66` | Victron Manufacturer Code (Low) |
 | 1    | `0x99` | Victron Manufacturer Code (High) |
-| 2    | `0x01` | Command: Read Request |
-| 3    | `0x00` | Reserved |
-| 4    | `vreg & 0xFF` | Register-ID Low Byte |
-| 5    | `vreg >> 8` | Register-ID High Byte |
+| 2–3  | `0x01 0x00` | regId `0x0001` = Victron Request |
+| 4    | `vreg & 0xFF` | angefragtes Register, Low Byte |
+| 5    | `vreg >> 8` | angefragtes Register, High Byte |
 | 6    | `0xFF` | Padding |
 | 7    | `0xFF` | Padding |
 
-### Response (8 Byte)
+### Response (8 Byte, wird broadcastet)
 
 | Byte | Wert | Bedeutung |
 |------|------|-----------|
 | 0    | `0x66` | Manufacturer Code Low |
 | 1    | `0x99` | Manufacturer Code High |
-| 2    | `vreg & 0xFF` | Register-ID Low (Echo) |
-| 3    | `vreg >> 8`   | Register-ID High (Echo) |
-| 4–7  | Datenwert     | 32-Bit Little-Endian |
+| 2    | `vreg & 0xFF` | Register-ID Low |
+| 3    | `vreg >> 8`   | Register-ID High |
+| 4–7  | Datenwert     | Little-Endian, Länge/Typ je nach Register (un16 nutzt nur Byte 4–5) |
+
+### NACK (Register nicht unterstützt)
+
+`0x66 0x99 0x02 0x00 regL regH 0x00 0x80` — regId `0x0002`, Byte 4–5 = angefragtes
+Register, Byte 6–7 = Fehlercode (`0x8000` = nicht unterstützt). Die Komponente nimmt
+ein so abgelehntes Register aus der Abfrageliste und loggt eine Warnung.
 
 ---
 
@@ -63,6 +72,27 @@ Empfangs-Filter für alle VREG-Responses:
 | Battery Capacity | `0x1000` | un16 | Ah | Nennkapazität |
 | Charged Voltage | `0x1001` | un16 | 0,1 V | Ladeschlussspannung |
 
+### Batterie: Zellspannung und Historie (öffentliche Doku)
+
+| Register | Hex | Typ | Einheit | Beschreibung |
+|----------|-----|-----|---------|--------------|
+| Cumulative Ah drawn | `0x0305` | sn32 | 0,1 Ah | Insgesamt entnommene Amperestunden (Historie) |
+| Minimum main voltage | `0x0306` | sn32 | 0,01 V | Niedrigste je gemessene Batteriespannung (Historie) |
+| Maximum main voltage | `0x0307` | sn32 | 0,01 V | Höchste je gemessene Batteriespannung (Historie) |
+| Cell voltage | `0x0381` | un8+un8+un16 | 0,01 V | Einzelzelle (Batterie, Zelle, Spannung) — laut Doku nur Lynx Ion |
+| Cell voltage min/max (non-volatile) | `0x0384` | un16+un16 | 0,01 V | Historisches Min/Max, `0xFFFF` = n/a |
+| Battery min/max cell voltage | `0x0385` | un32 | 0,01 V | Aktuelles Min/Max (`VE_REG_BATTERY_MIN_MAX_CELL_VOLTAGE`) |
+| Battery min/max cell temperature | `0x0386` | un32 | — | Aktuelle Min/Max-Zelltemperatur |
+
+`0x0385` steht nur in der Registerliste (`reg-info.pdf`) ohne Byte-Belegung; die
+Komponente nimmt dieselbe Belegung wie bei `0x0384` an (Byte 4–5 = Min, Byte 6–7 = Max).
+Ob der Lynx Smart BMS `0x0385` beantwortet, ist noch nicht am Gerät bestätigt —
+falls nicht, kommt ein NACK und das Register wird nicht mehr abgefragt.
+
+> **Korrektur:** Frühere Versionen dieser Komponente lasen `0x0305`/`0x0306` als
+> Min/Max-Zellspannung. Das sind laut offizieller Doku die Historienwerte oben
+> (am Gerät beobachtet: „49,5 V“ = 495 Ah entnommen, „6,19 V“ = Spannungs-Minimum).
+
 ### MPPT-spezifische Register (aus `izak/arduino-victron-canbus`)
 
 | Register | Hex    | Beschreibung |
@@ -82,16 +112,27 @@ Empfangs-Filter für alle VREG-Responses:
 Die gerätespezifischen Register (Seiten 0x80–0xEE) sind von Victron **nicht öffentlich dokumentiert**.  
 Sie müssen per CAN-Sniffer am realen Gerät ermittelt werden (siehe [Reverse Engineering](#reverse-engineering)).
 
-Bekannte Register aus Community-Reverse-Engineering:
+BMS-Register aus der Registerliste (`reg-info.pdf`), Byte-Belegung nicht öffentlich:
 
 | Register | Hex    | Typ | Beschreibung |
 |----------|--------|-----|--------------|
-| Min cell voltage | `0x0305` | un16 | Minimale Zellspannung (0,01 V) |
-| Max cell voltage | `0x0306` | un16 | Maximale Zellspannung (0,01 V) |
-| Allowed to charge | `0x2027` | un8 | 1 = Laden erlaubt |
-| Allowed to discharge | `0x2028` | un8 | 1 = Entladen erlaubt |
+| BMS flags | `0x2100` | un32 | Bitfeld; Bit 25 = Laden erlaubt, Bit 26 = Entladen erlaubt |
+| BMS error | `0x2101` | un8 | Fehlercode |
+| BMS state | `0x2102` | un8 | Zustand |
+| BMS warnings/alarms | `0x2107` | un32 | Bitfeld |
+| Allow-charge off reason | `0xEC47` | un16 | Grund für gesperrtes Laden |
+| Allow-discharge off reason | `0xEC46` | un16 | Grund für gesperrtes Entladen |
+| Relay control | `0x034E` | un8 | 0 = offen, 1 = geschlossen (nur bei Relay mode 2) |
+| Relay mode | `0x034F` | un8 | 0 Alarm, 1 Charger, 2 Remote, 3 immer offen, … |
 
-> **Hinweis:** Diese Register-IDs sind nicht offiziell bestätigt. Verifizierung am eigenen Gerät erforderlich.
+Die Bitlagen von `0x2100` stammen aus einem Kommentar eines Victron-Entwicklers in
+[victronenergy/venus#357](https://github.com/victronenergy/venus/issues/357) (2018) und
+sind am Lynx Smart BMS noch nicht bestätigt. Die Komponente loggt den Rohwert auf
+Level DEBUG (`BMS flags: 0x…`).
+
+> **Korrektur:** Frühere Versionen fragten `0x2027`/`0x2028` ab. `0x2027` ist laut
+> Registerliste `VE_REG_LINK_TOTAL_DC_INPUT_POWER`, `0x2028` ist nicht gelistet —
+> die Sensoren bekamen am Gerät nie einen Wert.
 
 ---
 
@@ -100,15 +141,26 @@ Bekannte Register aus Community-Reverse-Engineering:
 Die Komponente fragt Register periodisch ab:
 
 ```
-Interval: 10 Sekunden (konfigurierbar)
+vreg_poll_interval: 10s (konfigurierbar)
 
-Zyklus:
-  1. Broadcast-Request an 0xFF (alle Geräte)
-  2. Warten auf Response (Timeout: 500 ms)
-  3. Response auswerten, nächsten Request senden
+Pro Intervall ein Zyklus:
+  - jedes konfigurierte Register wird genau einmal angefragt
+  - zwischen zwei Requests liegen mindestens 50 ms
+  - Ziel: die BMS-Adresse, sobald bekannt, sonst Broadcast (0xFF)
 ```
 
-Da VE.CAN ein geteiltes Medium ist, sendet die Komponente immer nur **einen Request gleichzeitig** und wartet auf die Antwort bevor der nächste Request gesendet wird.
+Jeder Wert wird damit einmal pro Intervall aktualisiert (bei 7 Registern dauert ein
+Zyklus ~350 ms). Auf Antworten wird nicht gewartet: Victron-Geräte beantworten jeden
+Request (Wert als Broadcast oder NACK), die Antworten werden asynchron ausgewertet.
+Nur Register mit konfiguriertem Sensor werden abgefragt; per NACK `0x8000` abgelehnte
+Register fallen aus der Liste.
+
+## BMS-Ausfall
+
+Jeder Broadcast-PGN des BMS (127508, 127506, 127501) zählt als Lebenszeichen. Kommt
+für `bms_timeout` (Standard 30 s, `0s` = aus) nichts, setzt die Komponente alle Sensoren
+auf „unbekannt“, vergisst die BMS-Adresse und loggt eine Warnung. Sobald wieder Frames
+kommen, laufen die Werte normal weiter.
 
 ---
 
@@ -153,15 +205,19 @@ canbus:
 
 ### 3. Frame-Analyse
 
-Request und Response unterscheiden sich an Byte 2:
-- **Request:** Byte 2 = `0x01`
-- **Response:** Byte 2 = VREG Low-Byte (≠ `0x01` für die meisten Register)
+Request und Response unterscheiden sich an Byte 2–3 (regId):
+- **Request:** regId = `0x0001`, angefragtes Register in Byte 4–5
+- **NACK:** regId = `0x0002`
+- **Response:** regId = das Register selbst
+
+Nur Byte 2 zu prüfen reicht nicht: Register mit Low-Byte `0x01` (z. B. `0x0201`) würden sonst als Request verworfen.
 
 ---
 
 ## Quellen
 
 - [VE.Can Registers (public PDF)](https://www.victronenergy.com/upload/documents/VE.Can-registers-public.pdf)
+- [Registerliste reg-info.pdf (Victron Community)](https://communityarchive.victronenergy.com/storage/attachments/reg-info.pdf)
 - [izak/arduino-victron-canbus](https://github.com/izak/arduino-victron-canbus) — Referenz-Implementierung
 - [Victron Data Communication (PDF)](https://www.victronenergy.com/upload/documents/Technical-Information-Data-communication-with-Victron-Energy-products_EN.pdf)
 - [Victron Community: CAN bus protocol specs](https://community.victronenergy.com/questions/13095/victron-can-bus-protocol-specs.html)
