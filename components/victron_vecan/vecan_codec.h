@@ -127,6 +127,27 @@ inline std::vector<uint8_t> vreg_write_frame(uint16_t reg, uint32_t value, uint8
   return f;
 }
 
+// Remembers when each VREG was last received. Devices broadcast many registers
+// on change (the Lynx Smart BMS sends SoC about once per second), so a register
+// received within the current poll window does not need to be requested.
+class VregRxTracker {
+ public:
+  void record(uint16_t reg, uint32_t now_ms) { last_rx_[reg] = now_ms; }
+
+  // true if `reg` was received less than `window_ms` before `now_ms`
+  // (millis() wrap-around safe through unsigned subtraction)
+  bool is_fresh(uint16_t reg, uint32_t now_ms, uint32_t window_ms) const {
+    auto it = last_rx_.find(reg);
+    if (it == last_rx_.end()) return false;
+    return (uint32_t) (now_ms - it->second) < window_ms;
+  }
+
+  void clear() { last_rx_.clear(); }
+
+ protected:
+  std::map<uint16_t, uint32_t> last_rx_;
+};
+
 // ---------------------------------------------------------------------------
 // ISO 11783 request (PGN 59904): requested PGN, 3 bytes little endian
 // ---------------------------------------------------------------------------

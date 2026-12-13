@@ -110,6 +110,22 @@ static void test_vreg_frames() {
   CHECK(vreg_type_size(VREG_SN32) == 4);
 }
 
+static void test_rx_tracker() {
+  VregRxTracker t;
+  CHECK(!t.is_fresh(0x0FFF, 1000, 10000));  // never received
+  t.record(0x0FFF, 1000);
+  CHECK(t.is_fresh(0x0FFF, 1000, 10000));
+  CHECK(t.is_fresh(0x0FFF, 10999, 10000));
+  CHECK(!t.is_fresh(0x0FFF, 11000, 10000));  // window elapsed
+  CHECK(!t.is_fresh(0x0305, 2000, 10000));   // other register
+  // millis() wrap-around
+  t.record(0x0308, 0xFFFFF000u);
+  CHECK(t.is_fresh(0x0308, 0x00000100u, 10000));   // 0x1100 ms later
+  CHECK(!t.is_fresh(0x0308, 0x00002800u, 10000));  // 0x3800 ms later
+  t.clear();
+  CHECK(!t.is_fresh(0x0FFF, 1000, 10000));
+}
+
 static void test_iso() {
   Bytes r = iso_request_frame(126996);
   CHECK((r == Bytes{0x14, 0xF0, 0x01}));
@@ -279,6 +295,7 @@ int main() {
   test_can_ids();
   test_vreg_values();
   test_vreg_frames();
+  test_rx_tracker();
   test_iso();
   test_strings();
   test_battery_status();

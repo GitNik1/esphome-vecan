@@ -72,6 +72,13 @@ void VictronVecan::loop() {
   if (claim_pending_ && tx_slot) {
     send_address_claim();
   } else if (poll_active_ && tx_slot && can_transmit()) {
+    // Skip registers the BMS has sent on its own within half a poll interval
+    const uint32_t fresh_window = get_update_interval() / 2;
+    while (poll_next_ < vreg_poll_list_.size() &&
+           vreg_rx_.is_fresh(vreg_poll_list_[poll_next_], now, fresh_window)) {
+      ESP_LOGV(TAG, "VREG 0x%04X recently broadcast, not polled", vreg_poll_list_[poll_next_]);
+      poll_next_++;
+    }
     if (poll_next_ < vreg_poll_list_.size()) {
       // If we've seen a frame from the BMS, target it directly; else broadcast
       send_frame(PGN_VREG, 7, bms_src_addr_, vreg_request_frame(vreg_poll_list_[poll_next_++]));
@@ -168,6 +175,7 @@ void VictronVecan::set_bms_offline() {
   bms_online_ = false;
   if (!fixed_bms_addr_) bms_src_addr_ = VECAN_BROADCAST;  // re-discover, the BMS may come back elsewhere
   fast_packets_.clear();
+  vreg_rx_.clear();
   product_info_received_ = false;  // ask again after reconnect (could be another device)
   last_iso_request_ms_ = 0;
   if (product_name_) add_poll_register(VREG_MODEL_NAME);
@@ -330,6 +338,8 @@ void VictronVecan::parse_vreg_response(uint8_t src, const std::vector<uint8_t> &
     return;
   }
 
+  vreg_rx_.record(vreg, millis());
+
   switch (vreg) {
     case VREG_SOC: {
       float v = decode_vreg_value(d, VREG_UN16);
@@ -431,8 +441,7 @@ void VictronVecan::dump_config() {
   }
   ESP_LOGCONFIG(TAG, "  VREG poll interval: %u ms, %u registers", (unsigned) get_update_interval(),
                 (unsigned) vreg_poll_list_.size());
-  ESP_LOGCONFIG(TAG, "  BMS timeout: %u ms", (unsigned) bms_timeout_ms_);
-  LOG_SENSOR("  ", "Voltage", voltage_);
+  ESP_LOGCONFIG(TAG, "  BMS timeout: %u ms", (unsigned) bms_timeout_ms_);  LOG_SENSOR("  ", "Voltage", voltage_);
   LOG_SENSOR("  ", "Current", current_);
   LOG_SENSOR("  ", "Temperature", temperature_);
   LOG_SENSOR("  ", "SoC (PGN)", soc_);

@@ -157,6 +157,12 @@ Pro Intervall ein Zyklus:
   - Ziel: die BMS-Adresse, sobald bekannt, sonst Broadcast (0xFF)
 ```
 
+Register, die das Gerät innerhalb des halben Intervalls von selbst gesendet hat
+(Victron-Geräte senden viele VREGs „on change“, der Lynx Smart BMS z. B. SoC und
+Sekunden seit Vollladung etwa jede Sekunde), werden in der Runde übersprungen.
+Das halbe Intervall als Grenze sorgt dafür, dass nur abgefragte Register weiterhin
+in jeder Runde angefragt werden.
+
 Jeder Wert wird damit einmal pro Intervall aktualisiert (bei 7 Registern dauert ein
 Zyklus ~350 ms). Auf Antworten wird nicht gewartet: Victron-Geräte beantworten jeden
 Request (Wert als Broadcast oder NACK), die Antworten werden asynchron ausgewertet.

@@ -25,6 +25,44 @@ Reads the following data from the Lynx Smart BMS 500 via VE.CAN:
 | `high_voltage_alarm` | Binary Sensor | 127501 | Überspannungsalarm |
 | `product_name` | Text Sensor | 126996 | Gerätename |
 
+Dazu Plattformen für weitere VREGs (`sensor`, `text_sensor`), das BMS-Relais (`switch`) und
+Einstellungen (`number`) — siehe [Installation](#installation).
+
+---
+
+## Getestet: Lynx Smart BMS 500
+
+Stand 13.12.2026, Lynx Smart BMS 500 (nicht NG) mit einer 12-V-Batterie (200 Ah),
+ESP32-S3, ESPHome 2026.11.
+
+| Quelle | Wert | Ergebnis |
+|---|---|---|
+| PGN 127508 | Spannung, Strom | ✅ |
+| PGN 127508 | Temperatur | ❌ BMS sendet „nicht verfügbar“ |
+| PGN 127506 | SoC (1 %) | ✅ |
+| PGN 127506 | Restlaufzeit | ✅ beim Laden „nicht verfügbar“ (normal) |
+| PGN 127501 | Schütz, Alarm, Unter-/Überspannung | ✅ plausible Werte |
+| PGN 126996 | Product Name („Lynx Smart BMS 500“) | ✅ per ISO-Request bzw. VREG `0x010B` |
+| VREG `0x0201` | Gerätezustand („Bulk“ beim Laden) | ✅ |
+| VREG `0x0FFF` / `0x0FFE` | SoC 0,01 % / Restlaufzeit | ✅ SoC sendet das BMS **von selbst** ca. 1×/s |
+| VREG `0x2100` | BMS-Flags, Bit 25/26 Laden/Entladen erlaubt | ✅ |
+| VREG `0x0300`–`0x0302` | tiefste/letzte/mittlere Entladung | ✅ (negativ = entnommen) |
+| VREG `0x0303`, `0x0304`, `0x0309` | Ladezyklen, Vollentladungen, Synchronisationen | ✅ |
+| VREG `0x0305`–`0x0307` | entnommene Ah, min./max. Spannung | ✅ |
+| VREG `0x0308` | Sekunden seit Vollladung | ✅ sendet das BMS **von selbst** ca. 1×/s |
+| VREG `0x0310` / `0x0311` | entladene / geladene Energie | ✅ |
+| VREG `0x030A` / `0x030B` | Anzahl Unter-/Überspannungsalarme | ❌ nicht unterstützt |
+| VREG `0x0385` | Min/Max-Zellspannung | ❌ keine Antwort |
+| VREG `0x034E` / `0x034F` | Relais | ⚠️ Lesen ✅, Schalten noch nicht getestet |
+| VREG `0x1000`–`0x1009` | Batterie-Einstellungen (`number`) | ⚠️ nicht getestet |
+
+Einzelzellspannungen liefert der (nicht-NG) Lynx Smart BMS über VE.Can nicht — die Lithium-Smart-
+Batterien melden ihm nur Freigabe-/Alarmsignale. Zellspannungen gibt es nur per Bluetooth direkt
+von der Batterie.
+
+**Tipp:** Von selbst gesendete Werte (SoC, Sekunden seit Vollladung) kommen ca. jede Sekunde. In der
+eigenen Config mit Filtern drosseln, z. B. `- or: [delta: 0.1, throttle: 60s]` bzw. `- throttle: 60s`.
+
 ---
 
 ## Hardware
@@ -131,6 +169,8 @@ eine Warnung. Neu bitte über die Sensor-Plattform (`type: state_of_charge`, `ti
   Mit mehreren Batterien `bms_address` setzen und pro Batterie einen eigenen `victron_vecan`-Block
   mit eigener `address` anlegen.
 - **Fast-Packet-VREGs** (PGN 0x1EF00) werden zusammengesetzt, z. B. `0x010B` Model Name (string32).
+- **Keine doppelten Abfragen:** Ein Register, das das BMS innerhalb des halben Abfrage-Intervalls
+  von selbst gesendet hat, wird in der aktuellen Runde nicht angefragt.
 
 ### BMS-Relais als Schalter
 

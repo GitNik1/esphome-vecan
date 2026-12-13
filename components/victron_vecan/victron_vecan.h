@@ -204,6 +204,9 @@ class VictronVecan : public PollingComponent {
   std::vector<uint16_t> vreg_poll_list_;
   size_t poll_next_{0};
   bool poll_active_{false};
+  // Registers the BMS broadcasts on its own (received within half a poll
+  // interval) are skipped in the poll cycle.
+  VregRxTracker vreg_rx_;
   void remove_poll_register(uint16_t vreg_id);
   void drop_unsupported_vreg(uint16_t vreg_id);
 
