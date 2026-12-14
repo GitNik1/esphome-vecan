@@ -147,6 +147,23 @@ The `0x2100` bit positions come from a Victron developer's comment in
 Lynx Smart BMS (both bits set while charging and discharging are allowed). The raw value is logged
 at DEBUG level (`BMS flags: 0x…`).
 
+### DVCC limits
+
+Not in the public register list. A Lynx Smart BMS broadcasts them about every 5 s (capture
+2026-12-14, 2 min of VE.Can traffic). The meaning follows from a VE.Bus capture of the same system:
+the GX passes CVL, discharge voltage and DCL on to the Multiplus unchanged
+(`3D 0F <CVL> <CCL> 00 <DVL> <DCL> 00`), the CCL it sends is its own smaller DVCC limit.
+
+| Register | Hex    | Type | Scale | Example | Description |
+|----------|--------|------|-------|---------|-------------|
+| Charge voltage limit (CVL) | `0x0390` | un16 | 0.01 V | 1420 = 14.20 V | sensor `type: charge_voltage_limit` |
+| Charge current limit (CCL) | `0x0391` | un16 | 0.1 A | 2000 = 200.0 A | sensor `type: charge_current_limit` |
+| Discharge voltage limit (DVL) | `0x0392` | un16 | 0.01 V | 1040 = 10.40 V | sensor `type: discharge_voltage_limit` |
+| Discharge current limit (DCL) | `0x0393` | un16 | 0.1 A | 6000 = 600.0 A | sensor `type: discharge_current_limit` |
+| (same values) | `0x2001` / `0x2015` / `0x2017` | un16 | | 1420 / 2000 / 6000 | DVCC registers, also sent by the GX (`0x2001`) |
+
+The data bytes are 4 long (`8C 05 00 00`); the value is the low 16 bits.
+
 > **Correction:** early versions polled `0x2027`/`0x2028`. `0x2027` is
 > `VE_REG_LINK_TOTAL_DC_INPUT_POWER` in the register list and `0x2028` is not listed — those sensors
 > never received a value.

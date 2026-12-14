@@ -210,6 +210,12 @@ text_sensor:
 | `charged_voltage` | `0x1001` | charged voltage, V |
 | `device_state` | `0x0201` | device state (code) |
 | `bms_error` / `bms_state` | `0x2101` / `0x2102` | raw code (meaning not publicly documented) |
+| `charge_voltage_limit` / `discharge_voltage_limit` | `0x0390` / `0x0392` | DVCC voltage limits of the BMS, V ¹ |
+| `charge_current_limit` / `discharge_current_limit` | `0x0391` / `0x0393` | DVCC current limits of the BMS, A ¹ |
+
+¹ Not in the public document; broadcast by a Lynx Smart BMS about every 5 s and checked against
+what a GX device passes on to a Multiplus (see [docs/VREG.md](docs/VREG.md#dvcc-limits)). Usable as
+inputs for DVCC without a GX, e.g. the `dvcc` option of esphome-vebus.
 
 Registers and units are taken from Victron's *VE.Can registers* document. Only registers with a
 configured sensor are polled. Registers the device rejects (NACK `0x80xx`) are dropped from polling

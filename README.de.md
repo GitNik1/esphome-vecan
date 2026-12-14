@@ -211,6 +211,12 @@ text_sensor:
 | `charged_voltage` | `0x1001` | Ladeschlussspannung, V |
 | `device_state` | `0x0201` | Gerätezustand (Code) |
 | `bms_error` / `bms_state` | `0x2101` / `0x2102` | Rohcode (Bedeutung nicht öffentlich) |
+| `charge_voltage_limit` / `discharge_voltage_limit` | `0x0390` / `0x0392` | DVCC-Spannungsgrenzen des BMS, V ¹ |
+| `charge_current_limit` / `discharge_current_limit` | `0x0391` / `0x0393` | DVCC-Stromgrenzen des BMS, A ¹ |
+
+¹ Nicht im öffentlichen Dokument; ein Lynx Smart BMS sendet sie etwa alle 5 s von sich aus, geprüft
+gegen das, was ein GX an einen Multiplus weitergibt (siehe [docs/VREG.md](docs/VREG.md#dvcc-limits)).
+Nutzbar als Eingänge für DVCC ohne GX, z. B. die Option `dvcc` von esphome-vebus.
 
 Register und Einheiten stammen aus Victrons Dokument *VE.Can registers*. Abgefragt werden nur
 Register mit konfiguriertem Sensor. Lehnt das Gerät ein Register ab (NACK `0x80xx`), fällt es mit einer

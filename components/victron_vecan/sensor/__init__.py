@@ -42,6 +42,8 @@ _COUNT = {CONF_ACCURACY_DECIMALS: 0, CONF_STATE_CLASS: "total_increasing", CONF_
 _KWH = {CONF_UNIT_OF_MEASUREMENT: "kWh", CONF_ACCURACY_DECIMALS: 2, CONF_DEVICE_CLASS: "energy",
         CONF_STATE_CLASS: "total_increasing"}
 _CODE = {CONF_ACCURACY_DECIMALS: 0, CONF_ICON: "mdi:information-outline"}
+_A = {CONF_UNIT_OF_MEASUREMENT: "A", CONF_ACCURACY_DECIMALS: 1, CONF_DEVICE_CLASS: "current",
+      CONF_STATE_CLASS: "measurement"}
 _MIN = {CONF_UNIT_OF_MEASUREMENT: "min", CONF_ACCURACY_DECIMALS: 0, CONF_STATE_CLASS: "measurement",
         CONF_ICON: "mdi:timer-outline"}
 
@@ -75,6 +77,13 @@ PRESETS = {
     "capacity": (0x1000, "un16", 1.0, {CONF_UNIT_OF_MEASUREMENT: "Ah", CONF_ACCURACY_DECIMALS: 0,
                                        CONF_ICON: "mdi:battery-high"}),
     "charged_voltage": (0x1001, "un16", 0.1, _V),
+    # DVCC limits of a BMS (CVL/CCL/DVL/DCL). Not in the public document: a Lynx Smart BMS
+    # broadcasts them about every 5 s, verified against what a GX passes on to a Multiplus
+    # (docs/VREG.md). E.g. as inputs for esphome-vebus "dvcc" without a GX.
+    "charge_voltage_limit": (0x0390, "un16", 0.01, {**_V, CONF_ICON: "mdi:battery-arrow-up"}),
+    "charge_current_limit": (0x0391, "un16", 0.1, {**_A, CONF_ICON: "mdi:battery-arrow-up"}),
+    "discharge_voltage_limit": (0x0392, "un16", 0.01, {**_V, CONF_ICON: "mdi:battery-arrow-down"}),
+    "discharge_current_limit": (0x0393, "un16", 0.1, {**_A, CONF_ICON: "mdi:battery-arrow-down"}),
     # Raw codes (meaning not public except device_state, see text_sensor)
     "device_state": (0x0201, "un8", 1.0, _CODE),
     "bms_error": (0x2101, "un8", 1.0, _CODE),
