@@ -38,6 +38,8 @@ CONF_VREG_POLL_INTERVAL = "vreg_poll_interval"
 CONF_BMS_TIMEOUT = "bms_timeout"
 CONF_ADDRESS = "address"
 CONF_BMS_ADDRESS = "bms_address"
+CONF_GROUP_REQUESTS = "group_requests"
+CONF_DUMP_FRAMES = "dump_frames"
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -75,11 +77,15 @@ CONF_PRODUCT_NAME = "product_name"
 DEPRECATED_KEYS = {
     CONF_SOC_VREG: "state_of_charge",
     CONF_TTG_VREG: "time_to_go",
-    CONF_MIN_CELL_VOLTAGE: "min_cell_voltage",
-    CONF_MAX_CELL_VOLTAGE: "max_cell_voltage",
     CONF_CUMULATIVE_AH_DRAWN: "cumulative_ah_drawn",
     CONF_HISTORY_MIN_VOLTAGE: "min_voltage",
 }
+# Removed hub keys for VREG 0x0385 (live min/max cell voltage): the Lynx Smart BMS
+# rejects the register (NACK 0x8001). Kept in the schema only for a clear error.
+_REMOVED_CELL_KEY = (
+    "removed: VREG 0x0385 is not supported by the Lynx Smart BMS. For other devices use "
+    "'sensor: - platform: victron_vecan, register: 0x0385, multiplier: 0.01, value_offset: {}'"
+)
 
 CONFIG_SCHEMA = cv.Schema(
     {
@@ -92,6 +98,10 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_ADDRESS, default=0x40): cv.int_range(min=0, max=253),
         # Fix the BMS address instead of auto-discovery (several batteries on one bus)
         cv.Optional(CONF_BMS_ADDRESS): cv.int_range(min=0, max=253),
+        # Request neighbouring VREGs with one masked request (experimental)
+        cv.Optional(CONF_GROUP_REQUESTS, default=False): cv.boolean,
+        # Log every frame on the bus (tag victron_vecan.frame), e.g. to see what a GX requests
+        cv.Optional(CONF_DUMP_FRAMES, default=False): cv.boolean,
 
         # PGN 127508 — Battery Status
         cv.Optional(CONF_VOLTAGE): sensor_.sensor_schema(
@@ -144,21 +154,8 @@ CONFIG_SCHEMA = cv.Schema(
             icon="mdi:timer-outline",
         ),
 
-        # VREG 0x0385 — live min/max cell voltage (one register, both values)
-        cv.Optional(CONF_MIN_CELL_VOLTAGE): sensor_.sensor_schema(
-            unit_of_measurement=UNIT_VOLT,
-            accuracy_decimals=2,
-            device_class=DEVICE_CLASS_VOLTAGE,
-            state_class=STATE_CLASS_MEASUREMENT,
-            icon="mdi:battery-minus-variant",
-        ),
-        cv.Optional(CONF_MAX_CELL_VOLTAGE): sensor_.sensor_schema(
-            unit_of_measurement=UNIT_VOLT,
-            accuracy_decimals=2,
-            device_class=DEVICE_CLASS_VOLTAGE,
-            state_class=STATE_CLASS_MEASUREMENT,
-            icon="mdi:battery-plus-variant",
-        ),
+        cv.Optional(CONF_MIN_CELL_VOLTAGE): cv.invalid(_REMOVED_CELL_KEY.format(0)),
+        cv.Optional(CONF_MAX_CELL_VOLTAGE): cv.invalid(_REMOVED_CELL_KEY.format(2)),
 
         # VREG 0x0305 / 0x0306 — history values
         cv.Optional(CONF_CUMULATIVE_AH_DRAWN): sensor_.sensor_schema(
@@ -219,6 +216,8 @@ async def to_code(config):
 
     cg.add(var.set_bms_timeout(config[CONF_BMS_TIMEOUT]))
     cg.add(var.set_address(config[CONF_ADDRESS]))
+    cg.add(var.set_group_requests(config[CONF_GROUP_REQUESTS]))
+    cg.add(var.set_dump_frames(config[CONF_DUMP_FRAMES]))
     if CONF_BMS_ADDRESS in config:
         cg.add(var.set_bms_address(config[CONF_BMS_ADDRESS]))
 
@@ -239,8 +238,6 @@ async def to_code(config):
         (CONF_TIME_TO_GO,       "set_time_to_go_sensor"),
         (CONF_SOC_VREG,         "set_soc_vreg_sensor"),
         (CONF_TTG_VREG,         "set_time_to_go_vreg_sensor"),
-        (CONF_MIN_CELL_VOLTAGE, "set_min_cell_voltage_sensor"),
-        (CONF_MAX_CELL_VOLTAGE, "set_max_cell_voltage_sensor"),
         (CONF_CUMULATIVE_AH_DRAWN, "set_cumulative_ah_drawn_sensor"),
         (CONF_HISTORY_MIN_VOLTAGE, "set_history_min_voltage_sensor"),
     ]

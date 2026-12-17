@@ -9,7 +9,7 @@ namespace esphome {
 namespace victron_vecan {
 
 // Generic VREG sensor: polls one register and publishes value * multiplier.
-// value_offset selects a field inside multi-field registers (e.g. 0x0385: min at 0, max at 2).
+// value_offset selects a field inside multi-field registers (e.g. 0x0380: one un8 field each at 0..3).
 class VictronVecanVregSensor : public sensor::Sensor, public Component {
  public:
   void set_parent(VictronVecan *parent) { parent_ = parent; }
@@ -17,6 +17,8 @@ class VictronVecanVregSensor : public sensor::Sensor, public Component {
   void set_data_type(VregDataType type) { type_ = type; }
   void set_multiplier(float multiplier) { multiplier_ = multiplier; }
   void set_value_offset(uint8_t offset) { offset_ = offset; }
+  // Added after the multiplier (e.g. -273.15 for registers in 0.01 K shown in °C)
+  void set_add(float add) { add_ = add; }
 
   void setup() override;
   void dump_config() override;
@@ -30,6 +32,7 @@ class VictronVecanVregSensor : public sensor::Sensor, public Component {
   VregDataType type_{VREG_UN16};
   float multiplier_{1.0f};
   uint8_t offset_{0};
+  float add_{0.0f};
 };
 
 }  // namespace victron_vecan

@@ -16,6 +16,8 @@ class VictronVecanVregNumber : public number::Number, public Component {
   void set_register(uint16_t reg) { reg_ = reg; }
   void set_data_type(VregDataType type) { type_ = type; }
   void set_multiplier(float multiplier) { multiplier_ = multiplier; }
+  // Added after the multiplier (e.g. -273.15 for registers in 0.01 K shown in °C)
+  void set_add(float add) { add_ = add; }
 
   void setup() override;
   void dump_config() override;
@@ -29,6 +31,7 @@ class VictronVecanVregNumber : public number::Number, public Component {
   uint16_t reg_{0};
   VregDataType type_{VREG_UN16};
   float multiplier_{1.0f};
+  float add_{0.0f};
 };
 
 }  // namespace victron_vecan

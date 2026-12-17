@@ -4,6 +4,7 @@ from esphome.components import sensor
 from esphome.const import (
     CONF_ACCURACY_DECIMALS,
     CONF_DEVICE_CLASS,
+    CONF_ENTITY_CATEGORY,
     CONF_ICON,
     CONF_STATE_CLASS,
     CONF_TYPE,
@@ -19,6 +20,7 @@ CONF_DATA_TYPE = "data_type"
 CONF_REGISTER = "register"
 CONF_MULTIPLIER = "multiplier"
 CONF_VALUE_OFFSET = "value_offset"
+CONF_ADD = "add"
 
 VregDataType = victron_vecan_ns.enum("VregDataType")
 DATA_TYPES = {
@@ -34,7 +36,7 @@ VictronVecanVregSensor = victron_vecan_ns.class_(
 )
 
 # Presets from VE.Can-registers-public.pdf:
-# type: (register, data_type, multiplier, {sensor defaults}[, value_offset])
+# type: (register, data_type, multiplier, {sensor defaults}[, value_offset[, add]])
 _AH = {CONF_UNIT_OF_MEASUREMENT: "Ah", CONF_ACCURACY_DECIMALS: 1, CONF_STATE_CLASS: "measurement"}
 _V = {CONF_UNIT_OF_MEASUREMENT: "V", CONF_ACCURACY_DECIMALS: 2, CONF_DEVICE_CLASS: "voltage",
       CONF_STATE_CLASS: "measurement"}
@@ -46,6 +48,7 @@ _A = {CONF_UNIT_OF_MEASUREMENT: "A", CONF_ACCURACY_DECIMALS: 1, CONF_DEVICE_CLAS
       CONF_STATE_CLASS: "measurement"}
 _MIN = {CONF_UNIT_OF_MEASUREMENT: "min", CONF_ACCURACY_DECIMALS: 0, CONF_STATE_CLASS: "measurement",
         CONF_ICON: "mdi:timer-outline"}
+_DIAG = {CONF_ACCURACY_DECIMALS: 0, CONF_ENTITY_CATEGORY: "diagnostic"}
 
 PRESETS = {
     # Battery monitor values
@@ -53,9 +56,6 @@ PRESETS = {
                         {CONF_UNIT_OF_MEASUREMENT: "%", CONF_ACCURACY_DECIMALS: 2,
                          CONF_DEVICE_CLASS: "battery", CONF_STATE_CLASS: "measurement"}),
     "time_to_go": (0x0FFE, "un16", 1.0, _MIN),
-    # Live min/max cell voltage, both in one register (not answered by the Lynx Smart BMS in tests)
-    "min_cell_voltage": (0x0385, "un16", 0.01, _V, 0),
-    "max_cell_voltage": (0x0385, "un16", 0.01, _V, 2),
     # History values (new), 0x0300..0x0311
     "deepest_discharge": (0x0300, "sn32", 0.1, _AH),
     "last_discharge": (0x0301, "sn32", 0.1, _AH),
@@ -71,8 +71,25 @@ PRESETS = {
     "synchronizations": (0x0309, "sn32", 1.0, _COUNT),
     "low_voltage_alarms": (0x030A, "sn32", 1.0, _COUNT),
     "high_voltage_alarms": (0x030B, "sn32", 1.0, _COUNT),
+    "low_aux_voltage_alarms": (0x030C, "sn32", 1.0, _COUNT),
+    "high_aux_voltage_alarms": (0x030D, "sn32", 1.0, _COUNT),
+    "min_aux_voltage": (0x030E, "sn32", 0.01, _V),
+    "max_aux_voltage": (0x030F, "sn32", 0.01, _V),
     "discharged_energy": (0x0310, "un32", 0.01, _KWH),
     "charged_energy": (0x0311, "un32", 0.01, _KWH),
+    # Battery information
+    "battery_count": (0x0380, "un8", 1.0, {**_DIAG, CONF_ICON: "mdi:battery-outline"}, 0),
+    "cells_per_battery": (0x0380, "un8", 1.0, {**_DIAG, CONF_ICON: "mdi:battery-outline"}, 1),
+    "batteries_parallel": (0x0380, "un8", 1.0, {**_DIAG, CONF_ICON: "mdi:battery-outline"}, 2),
+    "batteries_series": (0x0380, "un8", 1.0, {**_DIAG, CONF_ICON: "mdi:battery-outline"}, 3),
+    # DC channel 1 (battery monitors broadcast these; finer than PGN 127508)
+    "channel_voltage": (0xED8D, "sn16", 0.01, _V),
+    "channel_current": (0xED8F, "sn16", 0.1, _A),
+    "current_offset": (0x1034, "un16", 1.0, {**_DIAG, CONF_ICON: "mdi:tune-vertical"}),
+    # Product information
+    "uptime": (0x0120, "un32", 1.0, {CONF_UNIT_OF_MEASUREMENT: "s", CONF_ACCURACY_DECIMALS: 0,
+                                     CONF_DEVICE_CLASS: "duration", CONF_STATE_CLASS: "total_increasing",
+                                     CONF_ENTITY_CATEGORY: "diagnostic"}),
     # Battery settings
     "capacity": (0x1000, "un16", 1.0, {CONF_UNIT_OF_MEASUREMENT: "Ah", CONF_ACCURACY_DECIMALS: 0,
                                        CONF_ICON: "mdi:battery-high"}),
@@ -84,10 +101,14 @@ PRESETS = {
     "charge_current_limit": (0x0391, "un16", 0.1, {**_A, CONF_ICON: "mdi:battery-arrow-up"}),
     "discharge_voltage_limit": (0x0392, "un16", 0.01, {**_V, CONF_ICON: "mdi:battery-arrow-down"}),
     "discharge_current_limit": (0x0393, "un16", 0.1, {**_A, CONF_ICON: "mdi:battery-arrow-down"}),
-    # Raw codes (meaning not public except device_state, see text_sensor)
+    # Raw code; as text: text_sensor type device_state
     "device_state": (0x0201, "un8", 1.0, _CODE),
-    "bms_error": (0x2101, "un8", 1.0, _CODE),
-    "bms_state": (0x2102, "un8", 1.0, _CODE),
+    # Consumed amp hours, negative = taken from the battery. Not in the public document;
+    # a Lynx Smart BMS broadcasts it about every 3 s, matches what a GX shows (docs/VREG.md).
+    "consumed_ah": (0xEEFF, "sn32", 0.1, {**_AH, CONF_ICON: "mdi:battery-minus-outline"}),
+    # Lynx alarm bit field (register list), raw until its bits are known: presumably 2 bits
+    # per alarm, 0x05551555 while all alarms are OK (docs/VREG.md).
+    "bms_alarms": (0x2107, "un32", 1.0, _CODE),
 }
 
 
@@ -111,6 +132,7 @@ def _apply_preset(config):
         config.setdefault(CONF_DATA_TYPE, dtype)
         config.setdefault(CONF_MULTIPLIER, mult)
         config.setdefault(CONF_VALUE_OFFSET, rest[0] if rest else 0)
+        config.setdefault(CONF_ADD, rest[1] if len(rest) > 1 else 0.0)
     return config
 
 
@@ -126,6 +148,8 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_MULTIPLIER, default=1.0): cv.float_,
             # byte offset of the value inside the register data (multi-field registers)
             cv.Optional(CONF_VALUE_OFFSET, default=0): cv.int_range(min=0, max=214),
+            # added after the multiplier (e.g. -273.15 for 0.01 K registers shown in °C)
+            cv.Optional(CONF_ADD, default=0.0): cv.float_,
         }
     )
     .extend(cv.COMPONENT_SCHEMA),
@@ -141,3 +165,4 @@ async def to_code(config):
     cg.add(var.set_data_type(DATA_TYPES[config[CONF_DATA_TYPE]]))
     cg.add(var.set_multiplier(config[CONF_MULTIPLIER]))
     cg.add(var.set_value_offset(config[CONF_VALUE_OFFSET]))
+    cg.add(var.set_add(config[CONF_ADD]))

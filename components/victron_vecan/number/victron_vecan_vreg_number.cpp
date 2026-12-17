@@ -16,7 +16,7 @@ void VictronVecanVregNumber::setup() {
 
 void VictronVecanVregNumber::control(float value) {
   // Raw value as the register stores it, limited to the data type's range
-  double raw = std::round((double) value / (double) multiplier_);
+  double raw = std::round(((double) value - (double) add_) / (double) multiplier_);
   double lo = 0, hi = 0;
   switch (type_) {
     case VREG_UN8: hi = 0xFE; break;
@@ -40,18 +40,18 @@ void VictronVecanVregNumber::control(float value) {
 void VictronVecanVregNumber::on_vreg(uint16_t vreg, const std::vector<uint8_t> &d) {
   if (vreg == reg_) {
     float v = decode_vreg_value(d, type_);
-    if (!std::isnan(v)) this->publish_state(v * multiplier_);
+    if (!std::isnan(v)) this->publish_state(v * multiplier_ + add_);
     return;
   }
-  if (vreg == VREG_CMD_ACK && d.size() >= 8 && le16(d, 4) == reg_) {
-    ESP_LOGW(TAG, "BMS rejected VREG 0x%04X, code 0x%04X", reg_, le16(d, 6));
+  if (vreg == VREG_CMD_ACK && d.size() >= 8 && le16(d, 4) == reg_ && le16(d, 6) >= 0x8000) {
+    ESP_LOGW(TAG, "BMS rejected VREG 0x%04X: 0x%04X (%s)", reg_, le16(d, 6), vack_code_text(le16(d, 6)));
     if (this->has_state()) this->publish_state(this->state);  // revert the UI
   }
 }
 
 void VictronVecanVregNumber::dump_config() {
   LOG_NUMBER("", "Victron VE.CAN VREG Number", this);
-  ESP_LOGCONFIG(TAG, "  Register: 0x%04X, type %u, multiplier %g", reg_, (unsigned) type_, multiplier_);
+  ESP_LOGCONFIG(TAG, "  Register: 0x%04X, type %u, multiplier %g, add %g", reg_, (unsigned) type_, multiplier_, add_);
 }
 
 }  // namespace victron_vecan

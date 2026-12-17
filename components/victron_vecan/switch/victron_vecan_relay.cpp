@@ -31,6 +31,7 @@ void VictronVecanRelaySwitch::write_state(bool state) {
 }
 
 void VictronVecanRelaySwitch::on_vreg(uint16_t vreg, const std::vector<uint8_t> &d) {
+  if (d.size() < 5) return;
   switch (vreg) {
     case VREG_RELAY_CONTROL:
       if (d[4] <= 1) this->publish_state(d[4] == 1);
@@ -44,10 +45,12 @@ void VictronVecanRelaySwitch::on_vreg(uint16_t vreg, const std::vector<uint8_t> 
       break;
 
     case VREG_CMD_ACK: {
+      if (d.size() < 8) break;
       uint16_t reg = (uint16_t) d[4] | ((uint16_t) d[5] << 8);
       if (reg != VREG_RELAY_CONTROL && reg != VREG_RELAY_MODE) break;
       uint16_t code = (uint16_t) d[6] | ((uint16_t) d[7] << 8);
-      ESP_LOGW(TAG, "BMS rejected relay register 0x%04X, code 0x%04X", reg, code);
+      if (code < 0x8000) break;  // ACK
+      ESP_LOGW(TAG, "BMS rejected relay register 0x%04X: 0x%04X (%s)", reg, code, vack_code_text(code));
       if (this->has_state()) this->publish_state(this->state);  // revert the UI
       break;
     }
