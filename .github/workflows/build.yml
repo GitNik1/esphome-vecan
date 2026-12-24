@@ -22,6 +22,14 @@ jobs:
             tests/test_codec.cpp -o test_codec
           ./test_codec
 
+      - name: Hub and platform logic
+        run: |
+          C=components/victron_vecan
+          g++ -std=gnu++20 -Wall -Wextra -Werror -fsanitize=address,undefined -I tests/stubs \
+            tests/test_hub.cpp $C/victron_vecan.cpp $C/number/*.cpp $C/sensor/*.cpp \
+            $C/switch/victron_vecan_vreg_switch.cpp $C/text_sensor/*.cpp -o test_hub
+          ./test_hub
+
   compile:
     name: ${{ matrix.config }}
     runs-on: ubuntu-latest
@@ -31,6 +39,7 @@ jobs:
         config:
           - test/test-esp32.yaml          # hub + all platforms (ESP32-S3)
           - test/test-esp32-minimal.yaml  # hub only (ESP32)
+          - test/test-esp32-two-hubs.yaml  # two batteries on one bus (ESP32)
     steps:
       - uses: actions/checkout@v4
 

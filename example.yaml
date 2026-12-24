@@ -44,6 +44,9 @@ victron_vecan:
   canbus_id: vecan_bus
   # Every 10 s each configured VREG is requested once
   vreg_poll_interval: 10s
+  # Needed for everything that writes (switch, number, ...). The log shows the address:
+  # "Discovered BMS at CAN address 0x29"
+  bms_address: 0x29
   # No frames from the BMS for 30 s -> all values unknown (0s = off)
   bms_timeout: 30s
 
@@ -132,9 +135,9 @@ text_sensor:
   - platform: victron_vecan
     name: "BMS State"
 
-# Programmable BMS relay (VREG 0x034E/0x034F).
-# WARNING: closing it switches the relay to "remote" mode and replaces its previous function.
+# Lynx Smart BMS setting "pre-alarm" (VREG 0x2103 bit 0).
+# The relay switch (type: relay, VREG 0x034E) does not work on a Lynx Smart BMS, see the README.
 switch:
   - platform: victron_vecan
-    name: "BMS Relay"
-    force_remote_mode: true
+    type: pre_alarm
+    name: "BMS Pre-Alarm"

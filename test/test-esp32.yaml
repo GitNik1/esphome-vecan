@@ -31,8 +31,11 @@ victron_vecan:
   canbus_id: vecan_bus
   vreg_poll_interval: 10s
   bms_timeout: 30s
+  vreg_timeout: 45s
   address: 0x41
   bms_address: 0x29
+  group_requests: true
+  dump_frames: true
 
   # PGN 127508
   voltage:
@@ -53,10 +56,6 @@ victron_vecan:
     name: "SoC (VREG)"
   time_to_go_vreg:
     name: "Time to Go (VREG)"
-  min_cell_voltage:
-    name: "Min Cell Voltage"
-  max_cell_voltage:
-    name: "Max Cell Voltage"
   cumulative_ah_drawn:
     name: "Cumulative Ah Drawn"
   history_min_voltage:
@@ -84,11 +83,69 @@ switch:
     victron_vecan_id: bms
     name: "BMS Relay"
     force_remote_mode: true
+  - {platform: victron_vecan, type: relay_invert, name: "sw_relay_invert"}
+  - {platform: victron_vecan, type: fuse_blown_alarm, name: "sw_fuse_blown_alarm"}
+  - {platform: victron_vecan, type: fuse_blown_relay, name: "sw_fuse_blown_relay"}
+  - {platform: victron_vecan, type: identify, name: "sw_identify"}
+  - {platform: victron_vecan, type: bluetooth, name: "sw_bluetooth"}
+  - {platform: victron_vecan, type: pre_alarm, name: "sw_pre_alarm"}
+  - {platform: victron_vecan, type: alarm_relay_continuous, name: "sw_alarm_relay_continuous"}
+  - {platform: victron_vecan, type: discharge_limit_on_pre_alarm, name: "sw_discharge_limit_on_pre_alarm"}
+  - {platform: victron_vecan, type: current_direction_reversed, name: "sw_current_direction_reversed"}
 
 text_sensor:
   - platform: victron_vecan
     victron_vecan_id: bms
     name: "BMS State"
+  - {platform: victron_vecan, type: firmware_version, name: "t_firmware_version"}
+  - {platform: victron_vecan, type: serial_number, name: "t_serial_number"}
+  - {platform: victron_vecan, type: product_id, name: "t_product_id"}
+  - {platform: victron_vecan, type: bms_error, name: "t_bms_error"}
+  - {platform: victron_vecan, type: bms_state, name: "t_bms_state"}
+  - {platform: victron_vecan, type: device_mode, name: "t_device_mode"}
+  - {platform: victron_vecan, type: bms_alarms, name: "t_bms_alarms"}
+  - {platform: victron_vecan, type: error_history, index: 1, name: "t_error_1"}
+  - {platform: victron_vecan, type: error_history, index: 4, name: "t_error_4"}
+  - {platform: victron_vecan, type: fuse_name, distributor: A, fuse: 1, name: "t_fuse_a1"}
+  - {platform: victron_vecan, type: fuse_name, distributor: b, fuse: 4, name: "t_fuse_b4"}
+
+button:
+  - {platform: victron_vecan, type: zero_current, name: "b_zero_current"}
+  - {platform: victron_vecan, type: synchronize, name: "b_synchronize"}
+  - {platform: victron_vecan, type: clear_history, name: "b_clear_history"}
+  - {platform: victron_vecan, type: acknowledge_alarm, name: "b_acknowledge_alarm"}
+  - {platform: victron_vecan, type: restore_defaults, allow_factory_reset: true, name: "b_restore_defaults"}
+
+select:
+  - {platform: victron_vecan, type: relay_mode, name: "s_relay_mode"}
+  - {platform: victron_vecan, type: lynx_relay_mode, name: "s_lynx_relay_mode"}
+  - platform: victron_vecan
+    name: "s_custom"
+    register: 0xEDF1
+    options:
+      0: "Zero"
+      2: "Two"
+    write_length: 4
+
+binary_sensor:
+  # custom bit
+  - {platform: victron_vecan, register: 0x2100, bit: 3, name: "bs_custom"}
+  # every preset once
+  - {platform: victron_vecan, type: allowed_to_charge, name: "bs_allowed_to_charge"}
+  - {platform: victron_vecan, type: allowed_to_discharge, name: "bs_allowed_to_discharge"}
+  - {platform: victron_vecan, type: low_soc_warning, name: "bs_low_soc_warning"}
+  - {platform: victron_vecan, type: lynx_any_alarm, name: "bs_lynx_any_alarm"}
+  - {platform: victron_vecan, type: lynx_alarm_field_5, name: "bs_lynx_alarm_field_5"}
+  - {platform: victron_vecan, type: lynx_alarm_field_6, name: "bs_lynx_alarm_field_6"}
+  - {platform: victron_vecan, type: fuse_a1_in_use, name: "bs_fuse_a1_in_use"}
+  - {platform: victron_vecan, type: fuse_a2_in_use, name: "bs_fuse_a2_in_use"}
+  - {platform: victron_vecan, type: fuse_a3_in_use, name: "bs_fuse_a3_in_use"}
+  - {platform: victron_vecan, type: fuse_a4_in_use, name: "bs_fuse_a4_in_use"}
+  - {platform: victron_vecan, type: fuse_a1_blown, name: "bs_fuse_a1_blown"}
+  - {platform: victron_vecan, type: fuse_a2_blown, name: "bs_fuse_a2_blown"}
+  - {platform: victron_vecan, type: fuse_a3_blown, name: "bs_fuse_a3_blown"}
+  - {platform: victron_vecan, type: fuse_a4_blown, name: "bs_fuse_a4_blown"}
+  - {platform: victron_vecan, register: 0x2107, bit: 0, width: 2, on_value: 3, any_field: true, name: "bs_custom_field"}
 
 number:
   # every preset once
@@ -103,6 +160,38 @@ number:
   - {platform: victron_vecan, type: average_time_to_go, name: "n_average_time_to_go"}
   - {platform: victron_vecan, type: low_soc, name: "n_low_soc"}
   - {platform: victron_vecan, type: low_soc_clear, name: "n_low_soc_clear"}
+  - {platform: victron_vecan, type: absorption_time, name: "n_absorption_time"}
+  - {platform: victron_vecan, type: repeated_absorption_interval, name: "n_repeated_absorption_interval"}
+  - {platform: victron_vecan, type: soc_threshold, name: "n_soc_threshold"}
+  - {platform: victron_vecan, type: parallel_batteries, name: "n_parallel_batteries"}
+  - {platform: victron_vecan, type: low_voltage_alarm_set, name: "n_low_voltage_alarm_set"}
+  - {platform: victron_vecan, type: low_voltage_alarm_clear, name: "n_low_voltage_alarm_clear"}
+  - {platform: victron_vecan, type: high_voltage_alarm_set, name: "n_high_voltage_alarm_set"}
+  - {platform: victron_vecan, type: high_voltage_alarm_clear, name: "n_high_voltage_alarm_clear"}
+  - {platform: victron_vecan, type: low_aux_voltage_alarm_set, name: "n_low_aux_voltage_alarm_set"}
+  - {platform: victron_vecan, type: low_aux_voltage_alarm_clear, name: "n_low_aux_voltage_alarm_clear"}
+  - {platform: victron_vecan, type: high_aux_voltage_alarm_set, name: "n_high_aux_voltage_alarm_set"}
+  - {platform: victron_vecan, type: high_aux_voltage_alarm_clear, name: "n_high_aux_voltage_alarm_clear"}
+  - {platform: victron_vecan, type: low_soc_alarm_set, name: "n_low_soc_alarm_set"}
+  - {platform: victron_vecan, type: low_soc_alarm_clear, name: "n_low_soc_alarm_clear"}
+  - {platform: victron_vecan, type: relay_minimum_on_time, name: "n_relay_minimum_on_time"}
+  - {platform: victron_vecan, type: relay_off_delay, name: "n_relay_off_delay"}
+  - {platform: victron_vecan, type: low_voltage_relay_set, name: "n_low_voltage_relay_set"}
+  - {platform: victron_vecan, type: low_voltage_relay_clear, name: "n_low_voltage_relay_clear"}
+  - {platform: victron_vecan, type: high_voltage_relay_set, name: "n_high_voltage_relay_set"}
+  - {platform: victron_vecan, type: high_voltage_relay_clear, name: "n_high_voltage_relay_clear"}
+  - {platform: victron_vecan, type: low_aux_voltage_relay_set, name: "n_low_aux_voltage_relay_set"}
+  - {platform: victron_vecan, type: low_aux_voltage_relay_clear, name: "n_low_aux_voltage_relay_clear"}
+  - {platform: victron_vecan, type: high_aux_voltage_relay_set, name: "n_high_aux_voltage_relay_set"}
+  - {platform: victron_vecan, type: high_aux_voltage_relay_clear, name: "n_high_aux_voltage_relay_clear"}
+  - {platform: victron_vecan, type: low_soc_relay_set, name: "n_low_soc_relay_set"}
+  - {platform: victron_vecan, type: low_soc_relay_clear, name: "n_low_soc_relay_clear"}
+  - {platform: victron_vecan, type: low_temperature_relay_set, name: "n_low_temperature_relay_set"}
+  - {platform: victron_vecan, type: low_temperature_relay_clear, name: "n_low_temperature_relay_clear"}
+  - {platform: victron_vecan, type: high_temperature_relay_set, name: "n_high_temperature_relay_set"}
+  - {platform: victron_vecan, type: high_temperature_relay_clear, name: "n_high_temperature_relay_clear"}
+  - {platform: victron_vecan, type: high_internal_temperature_relay_set, name: "n_high_internal_temperature_relay_set"}
+  - {platform: victron_vecan, type: high_internal_temperature_relay_clear, name: "n_high_internal_temperature_relay_clear"}
   # custom, signed
   - platform: victron_vecan
     name: "n_custom_sn16"
@@ -112,32 +201,55 @@ number:
     min_value: 0
     max_value: 70
     step: 0.01
+  - platform: victron_vecan
+    name: "n_custom_add"
+    register: 0x032A
+    multiplier: 0.01
+    add: -273.15
+    min_value: -41
+    max_value: 100
+    step: 1
+    off_value: -41
 
 sensor:
   # every preset once
-  - {platform: victron_vecan, type: state_of_charge, name: "state_of_charge_p"}
-  - {platform: victron_vecan, type: time_to_go, name: "time_to_go_p"}
-  - {platform: victron_vecan, type: min_cell_voltage, name: "min_cell_voltage_p"}
-  - {platform: victron_vecan, type: max_cell_voltage, name: "max_cell_voltage_p"}
-  - {platform: victron_vecan, type: deepest_discharge, name: "deepest_discharge"}
-  - {platform: victron_vecan, type: last_discharge, name: "last_discharge"}
-  - {platform: victron_vecan, type: average_discharge, name: "average_discharge"}
-  - {platform: victron_vecan, type: charge_cycles, name: "charge_cycles"}
-  - {platform: victron_vecan, type: full_discharges, name: "full_discharges"}
-  - {platform: victron_vecan, type: cumulative_ah_drawn, name: "cumulative_ah_drawn_p"}
-  - {platform: victron_vecan, type: min_voltage, name: "min_voltage"}
-  - {platform: victron_vecan, type: max_voltage, name: "max_voltage"}
-  - {platform: victron_vecan, type: seconds_since_full_charge, name: "seconds_since_full_charge"}
-  - {platform: victron_vecan, type: synchronizations, name: "synchronizations"}
-  - {platform: victron_vecan, type: low_voltage_alarms, name: "low_voltage_alarms"}
-  - {platform: victron_vecan, type: high_voltage_alarms, name: "high_voltage_alarms"}
-  - {platform: victron_vecan, type: discharged_energy, name: "discharged_energy"}
-  - {platform: victron_vecan, type: charged_energy, name: "charged_energy"}
-  - {platform: victron_vecan, type: capacity, name: "capacity"}
-  - {platform: victron_vecan, type: charged_voltage, name: "charged_voltage"}
-  - {platform: victron_vecan, type: device_state, name: "device_state"}
-  - {platform: victron_vecan, type: bms_error, name: "bms_error"}
-  - {platform: victron_vecan, type: bms_state, name: "bms_state"}
+  - {platform: victron_vecan, type: state_of_charge, name: "s_state_of_charge"}
+  - {platform: victron_vecan, type: time_to_go, name: "s_time_to_go"}
+  - {platform: victron_vecan, type: deepest_discharge, name: "s_deepest_discharge"}
+  - {platform: victron_vecan, type: last_discharge, name: "s_last_discharge"}
+  - {platform: victron_vecan, type: average_discharge, name: "s_average_discharge"}
+  - {platform: victron_vecan, type: charge_cycles, name: "s_charge_cycles"}
+  - {platform: victron_vecan, type: full_discharges, name: "s_full_discharges"}
+  - {platform: victron_vecan, type: cumulative_ah_drawn, name: "s_cumulative_ah_drawn"}
+  - {platform: victron_vecan, type: min_voltage, name: "s_min_voltage"}
+  - {platform: victron_vecan, type: max_voltage, name: "s_max_voltage"}
+  - {platform: victron_vecan, type: seconds_since_full_charge, name: "s_seconds_since_full_charge"}
+  - {platform: victron_vecan, type: synchronizations, name: "s_synchronizations"}
+  - {platform: victron_vecan, type: low_voltage_alarms, name: "s_low_voltage_alarms"}
+  - {platform: victron_vecan, type: high_voltage_alarms, name: "s_high_voltage_alarms"}
+  - {platform: victron_vecan, type: low_aux_voltage_alarms, name: "s_low_aux_voltage_alarms"}
+  - {platform: victron_vecan, type: high_aux_voltage_alarms, name: "s_high_aux_voltage_alarms"}
+  - {platform: victron_vecan, type: min_aux_voltage, name: "s_min_aux_voltage"}
+  - {platform: victron_vecan, type: max_aux_voltage, name: "s_max_aux_voltage"}
+  - {platform: victron_vecan, type: discharged_energy, name: "s_discharged_energy"}
+  - {platform: victron_vecan, type: charged_energy, name: "s_charged_energy"}
+  - {platform: victron_vecan, type: battery_count, name: "s_battery_count"}
+  - {platform: victron_vecan, type: cells_per_battery, name: "s_cells_per_battery"}
+  - {platform: victron_vecan, type: batteries_parallel, name: "s_batteries_parallel"}
+  - {platform: victron_vecan, type: batteries_series, name: "s_batteries_series"}
+  - {platform: victron_vecan, type: channel_voltage, name: "s_channel_voltage"}
+  - {platform: victron_vecan, type: channel_current, name: "s_channel_current"}
+  - {platform: victron_vecan, type: current_offset, name: "s_current_offset"}
+  - {platform: victron_vecan, type: uptime, name: "s_uptime"}
+  - {platform: victron_vecan, type: capacity, name: "s_capacity"}
+  - {platform: victron_vecan, type: charged_voltage, name: "s_charged_voltage"}
+  - {platform: victron_vecan, type: charge_voltage_limit, name: "s_charge_voltage_limit"}
+  - {platform: victron_vecan, type: charge_current_limit, name: "s_charge_current_limit"}
+  - {platform: victron_vecan, type: discharge_voltage_limit, name: "s_discharge_voltage_limit"}
+  - {platform: victron_vecan, type: discharge_current_limit, name: "s_discharge_current_limit"}
+  - {platform: victron_vecan, type: device_state, name: "s_device_state"}
+  - {platform: victron_vecan, type: consumed_ah, name: "s_consumed_ah"}
+  - {platform: victron_vecan, type: bms_alarms, name: "s_bms_alarms"}
   # every custom data type once
   - {platform: victron_vecan, register: 0xEC47, data_type: un16, name: "custom_un16"}
   - {platform: victron_vecan, register: 0x0383, data_type: sn16, multiplier: 0.1, name: "custom_sn16"}
@@ -145,3 +257,14 @@ sensor:
   - {platform: victron_vecan, register: 0x2100, data_type: un32, name: "custom_un32"}
   - {platform: victron_vecan, register: 0x0300, data_type: sn32, multiplier: 0.1, name: "custom_sn32"}
   - {platform: victron_vecan, register: 0x0381, data_type: un16, value_offset: 2, multiplier: 0.01, name: "custom_offset"}
+  - {platform: victron_vecan, register: 0xEDEC, data_type: un16, multiplier: 0.01, add: -273.15, name: "custom_add"}
+
+text:
+  - platform: victron_vecan
+    distributor: A
+    fuse: 1
+    name: "tx_fuse_a1"
+  - platform: victron_vecan
+    distributor: d
+    fuse: 4
+    name: "tx_fuse_d4"

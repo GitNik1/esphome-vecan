@@ -1,0 +1,39 @@
+# Compile test: one hub per battery on the same CAN bus.
+esphome:
+  name: vecan-test-two-hubs
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [victron_vecan]
+
+canbus:
+  - platform: esp32_can
+    id: vecan_bus
+    tx_pin: GPIO5
+    rx_pin: GPIO4
+    can_id: 0x1
+    use_extended_id: true
+    bit_rate: 250kbps
+
+victron_vecan:
+  - id: bms_1
+    canbus_id: vecan_bus
+    bms_address: 0x29
+    address: 0x40
+  - id: bms_2
+    canbus_id: vecan_bus
+    bms_address: 0x2A
+    address: 0x41
+
+sensor:
+  - {platform: victron_vecan, victron_vecan_id: bms_1, type: state_of_charge, name: "SoC 1"}
+  - {platform: victron_vecan, victron_vecan_id: bms_2, type: state_of_charge, name: "SoC 2"}
