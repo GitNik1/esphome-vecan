@@ -107,8 +107,8 @@ seit Vollladung.
 ```
 Lynx Smart BMS 500                SN65HVD230 (3,3-V-CAN-Transceiver)
   VE.Can-Port (RJ45)
-  Pin 1 — CAN H  ──────────────── CANH
-  Pin 2 — CAN L  ──────────────── CANL
+  Pin 7 — CAN H  ──────────────── CANH
+  Pin 8 — CAN L  ──────────────── CANL
   Pin 3 — GND    ──────────────── GND
                                   VCC ── 3,3 V
                                   TXD ── ESP32 GPIO5
@@ -117,10 +117,14 @@ Lynx Smart BMS 500                SN65HVD230 (3,3-V-CAN-Transceiver)
 
 | RJ45-Pin | Funktion |
 |---|---|
-| 1 | CAN H |
-| 2 | CAN L |
+| 7 | CAN H |
+| 8 | CAN L |
 | 3 | GND |
-| 8 | +12 V (nicht verwenden) |
+| alle anderen | offen lassen und isolieren, sie können Versorgungsspannung führen |
+
+Frühere Fassungen dieser Seite nannten Pin 1 und 2 für CAN H/L, das war falsch. Quelle: Victron,
+[VE.Can to CAN-bus BMS cable](https://www.victronenergy.com/live/battery_compatibility:can-bus_bms-cable),
+Spalte „Victron VE.Can side“.
 
 - Jeder ESP32 mit TWAI-Controller
 - **SN65HVD230** oder ähnlicher 3,3-V-Transceiver (kein Pegelwandler nötig)
@@ -272,7 +276,8 @@ binary_sensor:
 
 ¹ Nicht im öffentlichen Dokument; ein Lynx Smart BMS sendet sie etwa alle 5 s von sich aus, geprüft
 gegen das, was ein GX an einen Multiplus weitergibt (siehe [docs/VREG.md](docs/VREG.md#dvcc-limits)).
-Nutzbar als Eingänge für DVCC ohne GX, z. B. die Option `dvcc` von esphome-vebus. Dieselben Grenzen
+Nutzbar als Eingänge für DVCC ohne GX, z. B. die Option `dvcc` von esphome-vebus: vollständige
+Konfigurationen und Anschluss in [esphome-victron-examples](https://github.com/GitNik1/esphome-victron-examples) (Englisch). Dieselben Grenzen
 stehen nochmal in `0x2015` (Ladestromgrenze, dokumentiert unter „Dynamic Charger Control“) und den
 undokumentierten `0x2001`/`0x2017`.
 
